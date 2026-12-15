@@ -31,6 +31,19 @@ enum class ErrorCode : std::uint8_t {
 const char* toString(ErrorCode c) noexcept;
 ErrorCode errorFromString(const std::string& s) noexcept;
 
+// Confidence labels (SRS 10.6). A numeric score is never presented as a probability.
+enum class Confidence : std::uint8_t { Unverified = 0, Low, Medium, High, Partial };
+const char* toString(Confidence c) noexcept;
+
+// little-endian field readers over a byte buffer; callers must have bounds-checked.
+inline std::uint16_t le16(const std::uint8_t* p) noexcept { return std::uint16_t(p[0] | (p[1] << 8)); }
+inline std::uint32_t le32(const std::uint8_t* p) noexcept {
+  return std::uint32_t(p[0]) | (std::uint32_t(p[1]) << 8) | (std::uint32_t(p[2]) << 16) | (std::uint32_t(p[3]) << 24);
+}
+inline std::uint64_t le64(const std::uint8_t* p) noexcept { return std::uint64_t(le32(p)) | (std::uint64_t(le32(p + 4)) << 32); }
+
+std::uint32_t crc32(const std::uint8_t* data, std::size_t len, std::uint32_t seed = 0) noexcept;
+
 // ---- checked arithmetic (NFR-REL-003, SRS 9.1 integer-overflow guard) ----
 inline std::optional<std::uint64_t> checkedAdd(std::uint64_t a, std::uint64_t b) noexcept {
   std::uint64_t r;
