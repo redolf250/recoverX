@@ -1,0 +1,6 @@
+#pragma once
+// Generated from the top-level CMakeLists.txt project() version - this is the single source of
+// truth for RecoverX's version string. Do not hand-edit; edit the project() call instead.
+namespace rx {
+inline constexpr const char* kVersion = "@PROJECT_VERSION@";
+}
