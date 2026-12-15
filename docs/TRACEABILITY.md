@@ -22,8 +22,8 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | FR-ACQ-003 metadata recorded | P0 | ⏳ | M6 (session record) |
 | FR-ACQ-010 write-protection workflow | P0 | ⏳ | M6/M8 |
 | FR-DEV-001/002/003 enumeration, fields, source types | P0 | ✅ | Devices.EnumerationReturnsTypedAndLabelledEntries ; Devices.ImageFileIsDescribedAsImage (Windows verified; Linux adapter written, **untested**) |
-| FR-DEV-005 warn when mounted | P0 | ✅ (engine) | Devices.MountedSourcesProduceActionableWarnings (UI display: M5) |
-| FR-DEV-006 explicit confirmation before raw access | P0 | ⏳ | M5 (confirmation dialog; engine never auto-opens devices) |
+| FR-DEV-005 warn when mounted | P0 | ✅ | Devices.MountedSourcesProduceActionableWarnings ; Devices page shows warnings in the confirmation dialog |
+| FR-DEV-006 explicit confirmation before raw access | P0 | ✅ | BackendTests::rawDeviceRequiresExplicitConfirmation ; ui: Devices page confirmation dialog (screenshot-verified) |
 | FR-DEV-007 disconnect handling | P1 | ✅ (engine) | RawSource.MissingSourceReportsDisconnectedWithExplanation ; Disconnected error code in acquisition log |
 | SRS 7.2 raw access read-only, explains privileges | P0 | ✅ | RawSource.* (GENERIC_READ / O_RDONLY only; PermissionDenied carries explanation) |
 | FR-PAR-001 MBR/GPT detection | P0 | ✅ | Mbr.ParsesPrimaryPartitionsWithExactOffsets ; Gpt.ParsesValidTableWithProtectiveMbr ; Gpt.FallsBackToBackupWhenPrimaryCorrupt ; Gpt.CorruptEntryArrayRejectedByCrc ; Mbr.MissingSignatureIsReported |
@@ -38,7 +38,7 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | FR-FS-004 original vs inferred names | P0 | ✅ | Fat32.DeletedShortNameFirstCharIsInferredNotOriginal ; Fat32.DeletedFileWithLongNameRecoveredWithOriginalName |
 | FR-FS-005 allocated/deleted labels | P1 | ✅ | Fat32.AllocatedFiles* ; Fat32.Deleted* |
 | FR-FS-006 corrupt metadata => warnings | P0 | ✅ | Fat32.DirectoryLoopDoesNotHang ; Fat32.InvalidStartClusterProducesLowConfidenceFinding ; Fat32.MutationFuzzNeverCrashesOrReadsOutOfBounds |
-| FR-FS-007 support matrix documented | P0 | ✅ | docs/SRS_ERRATA.md E-5 (in-app display: M5) |
+| FR-FS-007 support matrix documented | P0 | ✅ | docs/SRS_ERRATA.md E-5 ; BackendTests::supportMatrixIsAvailableInApp (Settings page) |
 | FR-CAR-001 scan for signatures | P0 | ✅ | Carver.FindsAllSupportedTypesWithExactBoundaries |
 | FR-CAR-002 versioned signature pack | P0 | ✅ | Carver.FindsAllSupportedTypesWithExactBoundaries (pack id stored per finding) |
 | FR-CAR-003 length rules per type | P1 | ✅ | Carver.FindsAllSupportedTypesWithExactBoundaries ; Carver.ZipFamilyClassification ; Carver.ZipWithCommentLengthIsRespected |
@@ -58,3 +58,20 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | NFR-REL-001 (FAT32/carver parsers) | P0 | ✅ | Fat32.MutationFuzz* ; Carver.MalformedInputNeverCrashes |
 | FR-SES-*, FR-REP-* | | ⏳ | M6 |
 | FR-FRG-*, FR-ENC-* | P2 | ⏳ | M7 |
+
+## M5 - Qt 6 / QML application (headless-verified)
+| Requirement | Pri | Status | Test(s) |
+|---|---|---|---|
+| NFR-PER-001 UI stays responsive (work off the UI thread) | P0 | ✅ | all scans/exports/imaging run via QtConcurrent; BackendTests::scanFindsDeletedAndCarvedFiles asserts `busy` while the event loop runs |
+| SRS 7.4 UI invokes services, never device APIs | P0 | ✅ | QML only talks to `Backend`; code review of app/qml |
+| SRS 11.2 screens: Overview, Devices, New Recovery, Acquisition, Scan Results, Hex Viewer, Settings | — | ✅ | ui_smoke_* (10 renders, no QML errors, non-blank) |
+| SRS 11.2 Investigations, Reports | — | ⏳ | M6 |
+| SRS 11.1 dark default + optional light theme | — | ✅ | ui_smoke_results_light ; BackendTests::settingsAreClampedAndPersisted |
+| SRS 11.3 risky actions state read/write and device | P0 | ✅ | New Recovery review step ("Reads from / Writes to"); export dialog |
+| SRS 11.3 colour never the only signal | — | ✅ | chips carry text + glyph (✓ ! ? ●●●) |
+| FR-EXP-004 destination validation in UI | P0 | ✅ | BackendTests::exportToSourceIsRefused ; BackendTests::selectionAndExportWriteOnlySelectedFiles |
+| FR-EXP-001 preview inert | P0 | ✅ | preview panel shows bytes/text only |
+| FR-SET-001 settings persisted + validated | P1 | ✅ | BackendTests::settingsAreClampedAndPersisted |
+| FR-SES-003 pause/cancel with safe checkpoint | P1 | partial | cancel works (BackendTests::cancelStopsScan); pause not implemented |
+| NFR-ACC-001 keyboard + accessible labels | P1 | partial | Accessible.name on controls and focus rings; formal accessibility review pending |
+| SRS 11.4 virtualized result lists | — | ✅ | ListView over a QSortFilterProxyModel |

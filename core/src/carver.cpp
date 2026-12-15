@@ -444,19 +444,21 @@ CarveResult carve(IBlockSource& src, const CarveOptions& opt) {
 }
 
 void markOverlaps(std::vector<Finding>& fs) {
-  std::vector<std::size_t> idx(fs.size());
-  for (std::size_t i = 0; i < idx.size(); ++i) idx[i] = i;
+  // Containers are carved candidates or contiguous metadata findings; contained items are always carved
+  // candidates (the same bytes found a second way). The relationship is shown, nothing is hidden.
+  std::vector<std::size_t> idx;
+  for (std::size_t i = 0; i < fs.size(); ++i) if (fs[i].size > 0 && fs[i].extents.size() == 1) idx.push_back(i);
   std::sort(idx.begin(), idx.end(), [&](auto a, auto b) {
     if (fs[a].sourceOffset != fs[b].sourceOffset) return fs[a].sourceOffset < fs[b].sourceOffset;
-    return fs[a].size > fs[b].size;
+    if (fs[a].size != fs[b].size) return fs[a].size > fs[b].size;
+    return fs[a].method < fs[b].method;       // metadata findings win ties: they carry names and paths
   });
   for (std::size_t a = 0; a < idx.size(); ++a) {
     auto& A = fs[idx[a]];
-    if (A.method != Method::Carving) continue;
     for (std::size_t b = a + 1; b < idx.size(); ++b) {
       auto& B = fs[idx[b]];
       if (B.sourceOffset >= A.sourceOffset + A.size) break;
-      if (B.method != Method::Carving || B.containedIn) continue;
+      if (B.method != Method::Carving || B.containedIn || &A == &B) continue;
       if (B.sourceOffset + B.size <= A.sourceOffset + A.size) B.containedIn = A.id;
     }
   }

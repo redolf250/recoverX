@@ -1,0 +1,25 @@
+# UI smoke test: render a page headlessly and fail on any QML error/warning or a blank frame.
+# usage: cmake -DEXE=<RecoverX> -DOUT=<png> -DIMAGE=<demo.img> -DARGS="--page 4 --scan" -P ui_smoke.cmake
+set(ENV{QT_QPA_PLATFORM} offscreen)
+set(ENV{QT_FORCE_STDERR_LOGGING} 1)
+set(ENV{RECOVERX_SETTINGS_FILE} "${OUT}.ini")
+file(REMOVE "${OUT}" "${OUT}.ini")
+separate_arguments(EXTRA UNIX_COMMAND "${ARGS}")
+execute_process(
+  COMMAND "${EXE}" --screenshot "${OUT}" --image "${IMAGE}" ${EXTRA}
+  RESULT_VARIABLE rc OUTPUT_VARIABLE out ERROR_VARIABLE err TIMEOUT 120)
+if(NOT rc EQUAL 0)
+  message(FATAL_ERROR "RecoverX exited with ${rc}\n${out}\n${err}")
+endif()
+set(all "${out}\n${err}")
+if(all MATCHES "TypeError|ReferenceError|is not a type|Binding loop|Cannot assign|unavailable|Unable to assign|is not defined|ReferenceError")
+  message(FATAL_ERROR "QML reported problems:\n${all}")
+endif()
+if(NOT EXISTS "${OUT}")
+  message(FATAL_ERROR "no screenshot was produced")
+endif()
+file(SIZE "${OUT}" sz)
+if(sz LESS 15000)
+  message(FATAL_ERROR "screenshot looks blank (${sz} bytes)")
+endif()
+message(STATUS "ok (${sz} bytes)")
