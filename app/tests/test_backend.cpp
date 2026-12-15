@@ -47,6 +47,7 @@ class BackendTests : public QObject {
  private slots:
   void initTestCase() {
     qputenv("RECOVERX_SETTINGS_FILE", tmp_.filePath("settings.ini").toUtf8());
+    qputenv("RECOVERX_DB", tmp_.filePath("sessions.db").toUtf8());
     disk_ = makeDisk();
     imagePath_ = tmp_.filePath("disk.img");
     writeFile(imagePath_, disk_.img);
@@ -246,6 +247,7 @@ class BackendTests : public QObject {
     QVERIFY(!again.healthyFirst());
     again.setTheme("neon");
     QCOMPARE(again.theme(), QString("dark"));          // invalid values fall back safely
+    QFile::remove(tmp_.filePath("settings.ini"));        // do not leak these values into later tests (alignment=1 makes scans byte-granular)
   }
   void supportMatrixIsAvailableInApp() {          // FR-FS-007
     Backend b;
@@ -254,6 +256,207 @@ class BackendTests : public QObject {
     bool ntfs = false;
     for (auto& r : m) if (r.toMap().value("item").toString() == "NTFS") { ntfs = true; QCOMPARE(r.toMap().value("support").toString(), QString("Identification only")); }
     QVERIFY(ntfs);                                  // limitations are stated honestly
+  }
+
+  // ================= sessions / forensic workflow (M6) =================
+  void openingASourceCreatesAnAuditedSession() {
+    Backend b;
+    QVERIFY(b.storeOk());
+    QVERIFY(b.openImage(QUrl::fromLocalFile(imagePath_)));
+    QVERIFY(!b.sessionId().isEmpty());
+    QCOMPARE(b.mode(), QString("recovery"));
+    auto* am = qobject_cast<QAbstractItemModel*>(b.audit());
+    QVERIFY(am->rowCount() >= 2);
+    QCOMPARE(am->data(am->index(0, 0), AuditModel::ActionRole).toString(), QString("session.created"));
+    QCOMPARE(am->data(am->index(1, 0), AuditModel::ActionRole).toString(), QString("source.opened"));
+    QVERIFY(b.auditIntact());
+    auto* sm = qobject_cast<QAbstractItemModel*>(b.sessions());
+    QVERIFY(sm->rowCount() >= 1);
+  }
+  void scanIsPersistedAndAudited() {
+    Backend b;
+    QVERIFY(b.openImage(QUrl::fromLocalFile(imagePath_)));
+    QSignalSpy done(&b, &Backend::scanFinished);
+    b.startScan({});
+    QVERIFY(done.wait(15000));
+    QStringList actions;
+    auto* am = qobject_cast<QAbstractItemModel*>(b.audit());
+    for (int i = 0; i < am->rowCount(); ++i) actions << am->data(am->index(i, 0), AuditModel::ActionRole).toString();
+    QVERIFY(actions.contains("scan.started"));
+    QVERIFY(actions.contains("scan.finished"));
+    QCOMPARE(b.sessionInfo().value("findings").toInt(), b.totalCount());
+    QCOMPARE(b.sessionInfo().value("jobs").toInt(), 1);
+    QCOMPARE(b.sessionInfo().value("status").toString(), QString("completed"));
+    QVERIFY(b.auditIntact());
+  }
+  // FR-SES-002 / SRS 11.4: UI state recoverable from persisted session state after restart
+  void restoredSessionReproducesResultsAfterRestart() {
+    QString id; int total = 0;
+    {
+      Backend b;
+      QVERIFY(b.openImage(QUrl::fromLocalFile(imagePath_)));
+      QSignalSpy done(&b, &Backend::scanFinished);
+      b.startScan({});
+      QVERIFY(done.wait(15000));
+      id = b.sessionId(); total = b.totalCount();
+      QVERIFY(total >= 3);
+    }
+    Backend again;                                      // "application restart"
+    QVERIFY(!again.hasSource());
+    QVERIFY(again.restoreSession(id));
+    QCOMPARE(again.totalCount(), total);
+    QVERIFY(again.scanDone());
+    QVERIFY(again.hasSource());                         // the original image still exists, so it is reattached
+    QVERIFY(!again.restored());
+    QCOMPARE(again.findingsProxy().rowCount(), total);
+    bool reopened = false;
+    auto* am = qobject_cast<QAbstractItemModel*>(again.audit());
+    for (int i = 0; i < am->rowCount(); ++i) if (am->data(am->index(i, 0), AuditModel::ActionRole).toString() == "session.reopened") reopened = true;
+    QVERIFY(reopened);                                  // reopening is itself audited
+    QVERIFY(again.auditIntact());
+  }
+  void restoredSessionWithoutSourceIsReadOnly() {
+    QString id;
+    QString tmpImg = tmp_.filePath("gone.img");
+    writeFile(tmpImg, disk_.img);
+    {
+      Backend b;
+      QVERIFY(b.openImage(QUrl::fromLocalFile(tmpImg)));
+      QSignalSpy done(&b, &Backend::scanFinished);
+      b.startScan({});
+      QVERIFY(done.wait(15000));
+      id = b.sessionId();
+    }
+    QVERIFY(QFile::remove(tmpImg));
+    Backend again;
+    QVERIFY(again.restoreSession(id));
+    QVERIFY(!again.hasSource());
+    QVERIFY(again.restored());
+    QVERIFY(again.totalCount() > 0);                    // findings can still be reviewed and reported
+    again.findingsModel().setSelected({0}, true);
+    QTemporaryDir out;
+    again.exportSelected(QUrl::fromLocalFile(out.path()));
+    QVERIFY(!again.errorText().isEmpty());              // but nothing can be recovered without the source
+    QVERIFY(QDir(out.path()).isEmpty());
+  }
+  void forensicModeRequiresAttributionAndAuditsEverything() {
+    Backend b;
+    QVERIFY(!b.setMode("forensic", "", "CASE-1", ""));
+    QVERIFY(!b.errorText().isEmpty());
+    QVERIFY(!b.setMode("forensic", "Dana", "", ""));
+    QCOMPARE(b.mode(), QString("recovery"));
+    QVERIFY(b.openImage(QUrl::fromLocalFile(imagePath_)));
+    auto recoveryId = b.sessionId();
+    QVERIFY(b.setMode("forensic", "Dana Examiner", "CASE-1", "EV-7"));
+    QCOMPARE(b.mode(), QString("forensic"));
+    QVERIFY(b.sessionId() != recoveryId);               // a session's mode never changes: new session for the new mode
+    QCOMPARE(b.sessionInfo().value("mode").toString(), QString("forensic"));
+    QCOMPARE(b.sessionInfo().value("caseId").toString(), QString("CASE-1"));
+    QVERIFY(b.sessionInfo().value("locked").toBool());  // forensic evidence is retention-locked by default
+    QSignalSpy done(&b, &Backend::scanFinished);
+    b.startScan({});
+    QVERIFY(done.wait(15000));
+    // the examined image is hashed before and after: integrity is recorded as a system-observed fact
+    auto* am = qobject_cast<QAbstractItemModel*>(b.audit());
+    bool integrityOk = false;
+    QString startedActor;
+    for (int i = 0; i < am->rowCount(); ++i) {
+      auto idx = am->index(i, 0);
+      if (am->data(idx, AuditModel::ActionRole).toString() == "source.integrity") {
+        integrityOk = am->data(idx, AuditModel::ResultRole).toString() == "ok";
+        QCOMPARE(am->data(idx, AuditModel::OriginRole).toString(), QString("system"));
+      }
+      if (am->data(idx, AuditModel::ActionRole).toString() == "scan.started") {
+        startedActor = am->data(idx, AuditModel::ActorRole).toString();
+        QCOMPARE(am->data(idx, AuditModel::OriginRole).toString(), QString("user"));
+      }
+    }
+    QVERIFY(integrityOk);
+    QCOMPARE(startedActor, QString("Dana Examiner"));   // user actions are attributed to the examiner
+    QCOMPARE(b.sessionInfo().value("sourceSha256").toString().size(), 64);
+  }
+  void notesRetentionAndDeletionRules() {
+    Backend b;
+    QVERIFY(b.setMode("forensic", "Dana", "CASE-2", ""));
+    QVERIFY(b.openImage(QUrl::fromLocalFile(imagePath_)));
+    auto forensicId = b.sessionId();
+    QVERIFY(b.addNote("sealed bag 4471"));
+    QVERIFY(b.sessionInfo().value("notes").toString().contains("sealed bag 4471"));
+    QVERIFY(!b.deleteSession(forensicId).isEmpty());    // locked: refused with a reason
+    QVERIFY(b.setRetentionLock(false));
+    QVERIFY(b.deleteSession(forensicId).isEmpty());     // allowed only after an explicit, audited unlock
+    QVERIFY(qobject_cast<QAbstractItemModel*>(b.sessions())->rowCount() >= 1);
+    // ordinary sessions can be deleted directly
+    QVERIFY(b.setMode("recovery", "", "", ""));
+    QVERIFY(b.openImage(QUrl::fromLocalFile(imagePath_)));
+    auto id = b.sessionId();
+    QVERIFY(b.deleteSession(id).isEmpty());
+    QVERIFY(b.sessionInfo().isEmpty() || b.sessionInfo().value("id").toString() != id);
+  }
+  void reportsAreWrittenOnceAndAudited() {
+    Backend b;
+    QVERIFY(b.setMode("forensic", "Dana", "CASE-3", "EV-9"));
+    QVERIFY(b.openImage(QUrl::fromLocalFile(imagePath_)));
+    QSignalSpy done(&b, &Backend::scanFinished);
+    b.startScan({});
+    QVERIFY(done.wait(15000));
+    auto pv = b.reportPreview();
+    QVERIFY(pv.value("chainIntact").toBool());
+    QCOMPARE(pv.value("findings").toInt(), b.totalCount());
+    QTemporaryDir out;
+    for (QString fmt : {"pdf", "json", "csv"}) {
+      auto res = b.exportReport(fmt, QUrl::fromLocalFile(out.filePath("report." + fmt)));
+      QVERIFY2(res.value("ok").toBool(), qPrintable(res.value("error").toString()));
+      QCOMPARE(res.value("sha256").toString().size(), 64);
+      QFile f(out.filePath("report." + fmt));
+      QVERIFY(f.open(QIODevice::ReadOnly));
+      auto head = f.read(9);
+      if (fmt == "pdf") QVERIFY(head.startsWith("%PDF-1.4"));
+      if (fmt == "json") QVERIFY(head.startsWith("{"));
+      if (fmt == "csv") QVERIFY(head.startsWith("id,method"));
+    }
+    QVERIFY(!b.exportReport("pdf", QUrl::fromLocalFile(out.filePath("report.pdf"))).value("ok").toBool());   // never overwrites
+    QVERIFY(!b.exportReport("docx", QUrl::fromLocalFile(out.filePath("report.docx"))).value("ok").toBool());
+    int generated = 0;
+    auto* am = qobject_cast<QAbstractItemModel*>(b.audit());
+    for (int i = 0; i < am->rowCount(); ++i)
+      if (am->data(am->index(i, 0), AuditModel::ActionRole).toString() == "report.generated") {
+        ++generated;
+        QVERIFY(am->data(am->index(i, 0), AuditModel::DetailsRole).toString().contains("sha256="));
+      }
+    QCOMPARE(generated, 3);                              // each report records its own hash in the trail
+    QVERIFY(b.auditIntact());
+  }
+  void exportIsRecordedInTheSession() {
+    Backend b;
+    QVERIFY(b.openImage(QUrl::fromLocalFile(imagePath_)));
+    QSignalSpy done(&b, &Backend::scanFinished);
+    b.startScan({});
+    QVERIFY(done.wait(15000));
+    b.findingsProxy().setText("lost file");
+    b.selectVisible(true);
+    QTemporaryDir out;
+    QSignalSpy ex(&b, &Backend::exportFinished);
+    b.exportSelected(QUrl::fromLocalFile(out.path()));
+    QVERIFY(ex.wait(15000));
+    QCOMPARE(b.sessionInfo().value("exports").toInt(), 1);
+    bool completed = false;
+    auto* am = qobject_cast<QAbstractItemModel*>(b.audit());
+    for (int i = 0; i < am->rowCount(); ++i) if (am->data(am->index(i, 0), AuditModel::ActionRole).toString() == "export.completed") completed = true;
+    QVERIFY(completed);
+  }
+  void acquisitionIsRecordedWithHashesInTheSession() {
+    Backend b;
+    QVERIFY(b.openImage(QUrl::fromLocalFile(imagePath_)));
+    QSignalSpy done(&b, &Backend::acquisitionFinished);
+    b.startAcquisition(QUrl::fromLocalFile(tmp_.filePath("acq_recorded.img")));
+    QVERIFY(done.wait(15000));
+    QCOMPARE(b.sessionInfo().value("acquisitions").toInt(), 1);
+    QString hashInAudit;
+    auto* am = qobject_cast<QAbstractItemModel*>(b.audit());
+    for (int i = 0; i < am->rowCount(); ++i)
+      if (am->data(am->index(i, 0), AuditModel::ActionRole).toString() == "acquisition.finished") hashInAudit = am->data(am->index(i, 0), AuditModel::DetailsRole).toString();
+    QVERIFY(hashInAudit.contains(b.acqHash()));
   }
 };
 

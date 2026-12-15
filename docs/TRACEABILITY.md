@@ -19,7 +19,7 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | FR-PAR-004 bounded inspection | P0 | ✅ | BoundedRegion.CannotEscapeBounds |
 | NFR-REL-003 range/overflow checks | P0 | ✅ | Checked.Arithmetic ; MemorySource.RangeAndOverflowChecks |
 | SRS 10.1 stop on deterioration | — | ✅ | Acquire.StopsAfterConsecutiveFailures |
-| FR-ACQ-003 metadata recorded | P0 | ⏳ | M6 (session record) |
+| FR-ACQ-003 acquisition metadata recorded | P0 | ✅ | Persistence.AcquisitionAndExportRecordsRoundTrip ; BackendTests::acquisitionIsRecordedWithHashesInTheSession ; Report.PdfContainsRequiredSectionsFactsAndLimitations |
 | FR-ACQ-010 write-protection workflow | P0 | ⏳ | M6/M8 |
 | FR-DEV-001/002/003 enumeration, fields, source types | P0 | ✅ | Devices.EnumerationReturnsTypedAndLabelledEntries ; Devices.ImageFileIsDescribedAsImage (Windows verified; Linux adapter written, **untested**) |
 | FR-DEV-005 warn when mounted | P0 | ✅ | Devices.MountedSourcesProduceActionableWarnings ; Devices page shows warnings in the confirmation dialog |
@@ -75,3 +75,20 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | FR-SES-003 pause/cancel with safe checkpoint | P1 | partial | cancel works (BackendTests::cancelStopsScan); pause not implemented |
 | NFR-ACC-001 keyboard + accessible labels | P1 | partial | Accessible.name on controls and focus rings; formal accessibility review pending |
 | SRS 11.4 virtualized result lists | — | ✅ | ListView over a QSortFilterProxyModel |
+
+## M6 - Sessions, forensic workflow, reports
+| Requirement | Pri | Status | Test(s) |
+|---|---|---|---|
+| FR-SES-001/002 unique persisted session (source, params, versions, findings, warnings, audit) | P0 | ✅ | Session.CreateListAndPersistAcrossReopen ; Persistence.* ; BackendTests::restoredSessionReproducesResultsAfterRestart |
+| FR-SES-004 distinct end states | P0 | ✅ | statuses completed / completed_with_errors / cancelled / interrupted / failed written by acquisition and scan paths (BackendTests::scanIsPersistedAndAudited, cancelStopsScan) |
+| FR-SES-005 notes and examiner identity in report | P1 | ✅ | Audit.NotesAppendInsteadOfRewriting ; Report.PdfContainsRequiredSectionsFactsAndLimitations |
+| FR-SES-006 history never silently altered | P0 | ✅ | Audit.DatabaseRefusesUpdatesAndDeletes ; Audit.TamperingBehindTheApplicationIsDetected (hash chain) |
+| SRS 6.3 retention lock / ordinary delete | P0 | ✅ | Retention.* ; BackendTests::notesRetentionAndDeletionRules |
+| SRS 9.1 user / system / inferred facts distinguished | P0 | ✅ | Audit.EventsAreSequencedHashChainedAndOriginTagged ; report field basis labels |
+| SRS 2.4 Forensic Mode: attributable, image-first, integrity-checked | P0 | ✅ | BackendTests::forensicModeRequiresAttributionAndAuditsEverything (hash before/after scan) ; raw-device scans refused in forensic mode (code path, UI-verified message) |
+| FR-REP-001 PDF report | P0 | ✅ | Pdf.* (structure, xref offsets, stream lengths, escaping) ; Report.PdfContains* |
+| FR-REP-002 JSON/CSV | P1 | ✅ | Report.JsonIsValid* ; Csv.* (RFC 4180, formula-injection neutralised) |
+| FR-REP-003 required report content incl. limitations | P0 | ✅ | Report.PdfContainsRequiredSectionsFactsAndLimitations |
+| FR-REP-004 chronological audit trail | P0 | ✅ | Audit.* ; report section 7 |
+| FR-REP-005 observed / derived / inferred labels | P1 | ✅ | Report.PdfContains* ; JSON fieldBasis |
+| UI: Investigations, Reports pages | — | ✅ | ui_smoke_investigations ; ui_smoke_reports |

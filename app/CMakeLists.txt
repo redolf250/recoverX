@@ -21,7 +21,7 @@ qt_add_qml_module(recoverx_app
     qml/components/Chip.qml qml/components/SectionTitle.qml qml/components/NavButton.qml
     qml/components/InfoRow.qml qml/components/ProgressPanel.qml qml/components/WarningBox.qml
     qml/pages/OverviewPage.qml qml/pages/DevicesPage.qml qml/pages/NewRecoveryPage.qml
-    qml/pages/AcquisitionPage.qml qml/pages/ResultsPage.qml qml/pages/HexPage.qml qml/pages/SettingsPage.qml
+    qml/pages/AcquisitionPage.qml qml/pages/ResultsPage.qml qml/pages/HexPage.qml qml/pages/InvestigationsPage.qml qml/pages/ReportsPage.qml qml/pages/SettingsPage.qml
 )
 target_link_libraries(recoverx_app PRIVATE recoverx_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent)
 target_include_directories(recoverx_app PRIVATE src)
@@ -31,6 +31,7 @@ if(RX_BUILD_TESTS AND TARGET Qt6::Test)
   qt_add_executable(app_tests tests/test_backend.cpp src/backend.cpp src/backend.h src/models.cpp src/models.h)
   target_link_libraries(app_tests PRIVATE recoverx_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Concurrent Qt6::Test)
   target_include_directories(app_tests PRIVATE src ${CMAKE_SOURCE_DIR}/tests)
+  target_compile_options(app_tests PRIVATE -Wno-conversion)
   add_test(NAME app_tests COMMAND app_tests)
   set_tests_properties(app_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 endif()
@@ -42,7 +43,7 @@ if(RX_BUILD_TESTS)
   set_tests_properties(ui_make_demo PROPERTIES FIXTURES_SETUP rx_demo)
   set(_pages "overview:--page 0" "devices:--page 1" "wizard_source:--page 2 --step 0" "wizard_methods:--page 2 --step 1"
              "wizard_start:--page 2 --step 2" "acquisition:--page 3" "results:--page 4 --scan --select-all"
-             "results_light:--page 4 --scan --light" "hex:--page 5" "settings:--page 6")
+             "results_light:--page 4 --scan --light" "hex:--page 5" "investigations:--page 6 --scan" "reports:--page 7 --scan" "settings:--page 8")
   foreach(_p IN LISTS _pages)
     string(REGEX REPLACE ":.*" "" _name "${_p}")
     string(REGEX REPLACE "^[^:]*:" "" _args "${_p}")

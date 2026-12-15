@@ -26,10 +26,64 @@ ApplicationWindow {
         { name: qsTr("Acquisition"), glyph: "⛁" },
         { name: qsTr("Scan Results"), glyph: "☰" },
         { name: qsTr("Hex Viewer"), glyph: "⌗" },
+        { name: qsTr("Investigations"), glyph: "☷" },
+        { name: qsTr("Reports"), glyph: "▤" },
         { name: qsTr("Settings"), glyph: "⚙" }
     ]
 
     function go(i) { root.page = i }
+
+    // ---- Forensic Mode: every action must be attributable (SRS 2.4) ----
+    Popup {
+        id: forensicPopup
+        parent: Overlay.overlay
+        anchors.centerIn: parent
+        width: 520
+        modal: true
+        padding: 22
+        background: Rectangle { color: Theme.surface; border.color: Theme.border; radius: Theme.radius }
+        property string formError: ""
+        onOpened: { opField.text = backend.operatorName; caseField.text = backend.caseId; evField.text = backend.evidenceId; formError = "" }
+        ColumnLayout {
+            width: parent.width
+            spacing: 10
+            Text { text: qsTr("Start Forensic Mode"); color: Theme.text; font.pixelSize: 18; font.weight: Font.DemiBold; font.family: Theme.font }
+            Text {
+                text: qsTr("Forensic Mode examines images (not live drives), hashes the image before and after each scan, attributes every action to you, and keeps a tamper-evident audit trail. Sessions are retention-locked.")
+                color: Theme.textDim; font.pixelSize: 13; font.family: Theme.font; wrapMode: Text.WordWrap; Layout.fillWidth: true
+            }
+            Repeater {
+                model: [ { l: qsTr("Examiner name (required)"), k: 0 }, { l: qsTr("Case identifier (required)"), k: 1 }, { l: qsTr("Evidence identifier"), k: 2 } ]
+                ColumnLayout {
+                    Layout.fillWidth: true; spacing: 3
+                    Text { text: modelData.l; color: Theme.textDim; font.pixelSize: 12; font.family: Theme.font }
+                    TextField {
+                        id: tf
+                        Layout.fillWidth: true
+                        color: Theme.text; font.family: Theme.font; font.pixelSize: 14
+                        Accessible.name: modelData.l
+                        background: Rectangle { radius: Theme.radiusSmall; color: Theme.surfaceAlt; border.color: tf.activeFocus ? Theme.accent : Theme.border }
+                        Component.onCompleted: { if (modelData.k === 0) opField = tf; else if (modelData.k === 1) caseField = tf; else evField = tf }
+                    }
+                }
+            }
+            WarningBox { tone: "bad"; title: forensicPopup.formError; visible: forensicPopup.formError !== "" }
+            RowLayout {
+                Layout.alignment: Qt.AlignRight
+                SecondaryButton { text: qsTr("Cancel"); onClicked: forensicPopup.close() }
+                PrimaryButton {
+                    text: qsTr("Start Forensic Mode")
+                    onClicked: {
+                        if (backend.setMode("forensic", opField.text, caseField.text, evField.text)) forensicPopup.close()
+                        else forensicPopup.formError = backend.errorText
+                    }
+                }
+            }
+        }
+    }
+    property var opField: null
+    property var caseField: null
+    property var evField: null
 
     FileDialog {
         id: openImageDialog
@@ -91,9 +145,29 @@ ApplicationWindow {
                     Layout.fillWidth: true
                     padding: 12
                     raised: true
-                    Text { text: qsTr("READ-ONLY ENGINE"); color: Theme.good; font.pixelSize: 11; font.weight: Font.Bold; font.family: Theme.font; font.letterSpacing: 0.8 }
+                    Text { text: qsTr("MODE"); color: Theme.textFaint; font.pixelSize: 10; font.weight: Font.Bold; font.family: Theme.font; font.letterSpacing: 1 }
+                    RowLayout {
+                        Layout.fillWidth: true; spacing: 0
+                        Repeater {
+                            model: [ { m: "recovery", t: qsTr("Recovery") }, { m: "forensic", t: qsTr("Forensic") } ]
+                            Rectangle {
+                                Layout.fillWidth: true; Layout.preferredHeight: 30
+                                radius: 6
+                                color: backend.mode === modelData.m ? Theme.accentButton : "transparent"
+                                border.color: backend.mode === modelData.m ? Theme.accentButton : Theme.border
+                                Accessible.role: Accessible.RadioButton
+                                Accessible.name: modelData.t
+                                Accessible.checked: backend.mode === modelData.m
+                                Text { anchors.centerIn: parent; text: modelData.t; color: backend.mode === modelData.m ? "#ffffff" : Theme.textDim; font.pixelSize: 12; font.weight: Font.DemiBold; font.family: Theme.font }
+                                MouseArea {
+                                    anchors.fill: parent; cursorShape: Qt.PointingHandCursor
+                                    onClicked: { if (modelData.m === "forensic") forensicPopup.open(); else backend.setMode("recovery", "", "", "") }
+                                }
+                            }
+                        }
+                    }
                     Text {
-                        text: qsTr("Sources are never written to. Recovered files go to a separate destination.")
+                        text: backend.mode === "forensic" ? qsTr("%1 · case %2").arg(backend.operatorName).arg(backend.caseId) : qsTr("Sources are only ever read. Recovered files go to a separate destination.")
                         color: Theme.textDim; font.pixelSize: 12; font.family: Theme.font
                         wrapMode: Text.WordWrap; Layout.fillWidth: true
                     }
@@ -128,6 +202,7 @@ ApplicationWindow {
                         Accessible.role: Accessible.Heading
                     }
                     Item { Layout.fillWidth: true }
+                    Chip { visible: backend.mode === "forensic"; text: qsTr("Forensic Mode"); tone: "warn"; glyph: "⚖" }
                     Rectangle {
                         Layout.preferredHeight: 36
                         Layout.preferredWidth: srcRow.implicitWidth + 28
@@ -179,6 +254,8 @@ ApplicationWindow {
                 AcquisitionPage { onNavigate: (i) => root.go(i) }
                 ResultsPage { dest: root.destFolder; onDestChanged: root.destFolder = dest }
                 HexPage { }
+                InvestigationsPage { onNavigate: (i) => root.go(i) }
+                ReportsPage { }
                 SettingsPage { }
             }
 

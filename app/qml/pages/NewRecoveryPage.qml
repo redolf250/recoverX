@@ -9,6 +9,7 @@ Item {
     signal navigate(int index)
     property url dest: ""
     property int step: startStep
+    property bool startedHere: false
     property bool useFs: true
     property bool useCarve: true
     property bool useLost: false
@@ -21,7 +22,8 @@ Item {
         { id: "jpeg", label: "JPEG" }, { id: "png", label: "PNG" }, { id: "pdf", label: "PDF" },
         { id: "zip", label: "ZIP / Office" }, { id: "mp4", label: "MP4" }
     ]
-    readonly property bool canStart: backend.hasSource && !backend.busy && (useFs || useCarve || useLost) && confirmed
+    readonly property bool forensicBlocked: backend.mode === "forensic" && backend.hasSource && backend.sourceKind !== "disk image" && backend.sourceKind !== "partial disk image"
+    readonly property bool canStart: backend.hasSource && !backend.busy && !forensicBlocked && (useFs || useCarve || useLost) && confirmed
 
     function validate() { destCheck = dest.toString() === "" ? ({ ok: false, error: "", warnings: [] }) : backend.checkDestination(dest) }
     onDestChanged: validate()
@@ -33,7 +35,7 @@ Item {
     }
     Connections {
         target: backend
-        function onScanFinished() { page.step = 0; page.navigate(4) }
+        function onScanFinished() { if (page.startedHere) { page.startedHere = false; page.step = 0; page.navigate(4) } }
     }
 
     ScrollView {
@@ -96,6 +98,12 @@ Item {
                         }
                         SecondaryButton { visible: !backend.hasSource; text: qsTr("Go to Devices"); onClicked: page.navigate(1) }
                         Repeater { model: backend.sourceWarnings; WarningBox { tone: index === 0 ? "warn" : "accent"; lines: [modelData] } }
+                        WarningBox {
+                            tone: "bad"
+                            visible: page.forensicBlocked
+                            title: qsTr("Forensic Mode examines an image, not a live device")
+                            lines: [qsTr("Create an image of this device on the Acquisition page first, then open that image. This keeps the original untouched and lets the image be verified by hash.")]
+                        }
                     }
                     RowLayout {
                         Layout.fillWidth: true
@@ -237,7 +245,7 @@ Item {
                         PrimaryButton {
                             text: qsTr("Start scan")
                             enabled: page.canStart
-                            onClicked: backend.startScan({ filesystems: page.useFs, partitions: true, carving: page.useCarve, lost: page.useLost, allocated: page.useAllocated, types: page.chosenTypes })
+                            onClicked: { page.startedHere = true; backend.startScan({ filesystems: page.useFs, partitions: true, carving: page.useCarve, lost: page.useLost, allocated: page.useAllocated, types: page.chosenTypes }) }
                         }
                     }
                     Item { Layout.preferredHeight: 20 }

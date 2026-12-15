@@ -170,3 +170,53 @@ QList<int> FindingsProxy::visibleSourceRows() const {
   for (int i = 0; i < rowCount(); ++i) r << mapToSource(index(i, 0)).row();
   return r;
 }
+
+// ---------- SessionModel ----------
+QHash<int, QByteArray> SessionModel::roleNames() const {
+  return {{IdRole, "sid"}, {TitleRole, "title"}, {ModeRole, "mode"}, {StatusRole, "status"}, {CreatedRole, "created"}, {OperatorRole, "operatorName"},
+          {CaseRole, "caseId"}, {EvidenceRole, "evidenceId"}, {SourceRole, "source"}, {LockedRole, "locked"}, {UpdatedRole, "updated"}};
+}
+void SessionModel::setSessions(std::vector<rx::SessionInfo> s) { beginResetModel(); items_ = std::move(s); endResetModel(); }
+int SessionModel::rowOf(const QString& id) const {
+  for (size_t i = 0; i < items_.size(); ++i) if (q(items_[i].id) == id) return int(i);
+  return -1;
+}
+QVariant SessionModel::data(const QModelIndex& i, int role) const {
+  if (!i.isValid() || i.row() >= int(items_.size())) return {};
+  const auto& s = items_[size_t(i.row())];
+  switch (role) {
+    case IdRole: return q(s.id);
+    case TitleRole: return q(s.title);
+    case ModeRole: return q(rx::toString(s.mode));
+    case StatusRole: return q(s.status);
+    case CreatedRole: return q(s.createdAt);
+    case UpdatedRole: return q(s.updatedAt);
+    case OperatorRole: return q(s.operatorName);
+    case CaseRole: return q(s.caseId);
+    case EvidenceRole: return q(s.evidenceId);
+    case SourceRole: return q(s.sourceIdentity);
+    case LockedRole: return s.retentionLock;
+  }
+  return {};
+}
+
+// ---------- AuditModel ----------
+QHash<int, QByteArray> AuditModel::roleNames() const {
+  return {{SeqRole, "seq"}, {TimeRole, "time"}, {ActorRole, "actor"}, {OriginRole, "origin"}, {ActionRole, "action"}, {ObjectRole, "object"}, {ResultRole, "result"}, {DetailsRole, "details"}};
+}
+void AuditModel::setEvents(std::vector<rx::AuditEvent> e) { beginResetModel(); items_ = std::move(e); endResetModel(); }
+QVariant AuditModel::data(const QModelIndex& i, int role) const {
+  if (!i.isValid() || i.row() >= int(items_.size())) return {};
+  const auto& e = items_[size_t(i.row())];
+  switch (role) {
+    case SeqRole: return qulonglong(e.seq);
+    case TimeRole: return q(e.timestamp);
+    case ActorRole: return q(e.actor);
+    case OriginRole: return q(rx::toString(e.origin));
+    case ActionRole: return q(e.action);
+    case ObjectRole: return q(e.object);
+    case ResultRole: return q(e.result);
+    case DetailsRole: return q(e.details);
+  }
+  return {};
+}
