@@ -1,0 +1,26 @@
+cmake_minimum_required(VERSION 3.21)
+project(RecoverX VERSION 0.1.0 LANGUAGES CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+option(RX_BUILD_TESTS "Build unit/integration tests" ON)
+option(RX_BUILD_GUI   "Build the Qt 6 / QML application" ON)
+
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_compile_options(-Wall -Wextra -Wpedantic -Wconversion -Wno-sign-conversion)
+elseif(MSVC)
+  add_compile_options(/W4 /permissive-)
+endif()
+
+add_subdirectory(core)
+add_subdirectory(cli)
+if(RX_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(tests)
+endif()
+if(RX_BUILD_GUI)
+  add_subdirectory(app)
+endif()
