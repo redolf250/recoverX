@@ -133,3 +133,51 @@ TEST(EndToEnd, CliRecoverWritesFilesAndLeavesSourceUntouched) {
   EXPECT_NE(run(bad), 0);
   EXPECT_EQ(hashFile(imgPath), before);
 }
+
+// Encrypted-volume workflow driven through the real CLI: detect, unlock with a user-supplied
+// password, then scan/recover the decrypted image exactly like any other source (FR-ENC-001/002).
+#include "luks_builder.hpp"
+
+TEST(EndToEnd, CliDetectsUnlocksAndScansAnEncryptedVolume) {
+  Fat32Builder b;
+  auto secret = pattern(1500, 55);
+  b.addFile(2, "SECRET", "TXT", secret, "Secret plans.txt");
+  auto luksImg = buildLuks1("correct-horse-battery", b.img);
+  auto luksPath = rxt::tmpPath("e2e_luks.img");
+  rxt::writeFile(luksPath, luksImg);
+  auto out = rxt::tmpPath("e2e_luks_cli.txt");
+
+  // 1. detection needs no password
+  std::string detectCmd = std::string("\"") + RX_CLI_PATH + "\" encryption --source \"" + luksPath + "\" > \"" + out + "\" 2>&1";
+  ASSERT_EQ(run(detectCmd), 0) << detectCmd;
+  auto detectOut = rxt::readFile(out);
+  std::string detectText(detectOut.begin(), detectOut.end());
+  EXPECT_NE(detectText.find("type: LUKS1"), std::string::npos);
+  EXPECT_NE(detectText.find("aes-xts-plain64"), std::string::npos);
+
+  // 2. wrong password is refused
+  std::string wrongCmd = std::string("\"") + RX_CLI_PATH + "\" unlock --source \"" + luksPath + "\" --password wrong --out \"" +
+                        rxt::tmpPath("e2e_luks_plain_wrong.img") + "\" > \"" + out + "\" 2>&1";
+  EXPECT_NE(run(wrongCmd), 0);
+
+  // 3. correct password unlocks and writes a plaintext image
+  auto plainPath = rxt::tmpPath("e2e_luks_plain.img");
+  fs::remove(plainPath);
+  std::string unlockCmd = std::string("\"") + RX_CLI_PATH + "\" unlock --source \"" + luksPath + "\" --password correct-horse-battery --out \"" + plainPath +
+                         "\" > \"" + out + "\" 2>&1";
+  ASSERT_EQ(run(unlockCmd), 0) << unlockCmd;
+  auto unlockOut = rxt::readFile(out);
+  std::string unlockText(unlockOut.begin(), unlockOut.end());
+  EXPECT_EQ(unlockText.find("correct-horse-battery"), std::string::npos);   // the password is never echoed
+
+  // 4. the decrypted image scans and recovers like any ordinary disk image
+  auto dest = rxt::tmpPath("e2e_luks_out");
+  fs::remove_all(dest);
+  std::string recoverCmd = std::string("\"") + RX_CLI_PATH + "\" recover --image \"" + plainPath + "\" --dest \"" + dest + "\" --all > \"" + out + "\" 2>&1";
+  ASSERT_EQ(run(recoverCmd), 0) << recoverCmd;
+  EXPECT_EQ(rxt::readFile((fs::path(dest) / "Secret plans.txt").string()), secret);
+
+  // 5. unlocking never modifies the original encrypted container
+  auto reread = rxt::readFile(luksPath);
+  EXPECT_EQ(reread, luksImg);
+}

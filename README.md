@@ -11,6 +11,13 @@ ctest --test-dir build --output-on-failure
 ```
 `recoverx_core` is Qt-free; `rxcli` is the headless front end.
 
+## Encrypted volumes
+`rxcli encryption --source <file>` detects LUKS1/LUKS2/BitLocker/possible encryption, no credential needed.
+`rxcli unlock --source <file> --password <pw|-> --out <image>` unlocks a LUKS1 (aes-xts-plain64) container with a
+user-supplied passphrase and writes the plaintext to a new image, which then works with `parts`/`scan`/`recover` like
+any other image. RecoverX never bypasses encryption; see `docs/SRS_ERRATA.md` E-7 for exactly what is and isn't
+supported, and why.
+
 ## Desktop app (Qt 6 / QML)
 ```
 cmake -S . -B build -G Ninja            # -DRX_BUILD_GUI=OFF to skip the app

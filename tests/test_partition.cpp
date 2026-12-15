@@ -142,3 +142,31 @@ TEST(Partition, MutationFuzzNeverCrashes) {
     for (auto& p : scan.partitions) EXPECT_LE(p.startByte + p.lengthByte, img.size());
   }
 }
+
+// SRS 2.3/9.3: an unidentified partition that is actually encrypted is flagged as such, not
+// silently reported as a bare "unknown" filesystem (uses the real LUKS1 encoder/decoder).
+#include "luks_builder.hpp"
+
+TEST(Partition, UnknownPartitionIsFlaggedWhenItIsActuallyEncrypted) {
+  Bytes img(8 * 1024 * 1024, 0);
+  writeMbr(img, {{0x83, 2048, 8000}});
+  auto luks = buildLuks1("partition-pw", Bytes(2000, 0x11));
+  std::copy(luks.begin(), luks.end(), img.begin() + 2048 * 512);
+  auto src = std::make_shared<MemorySource>(img);
+  auto scan = scanPartitionTable(*src);
+  annotateFilesystems(src, scan);
+  ASSERT_EQ(scan.partitions.size(), 1u);
+  EXPECT_EQ(scan.partitions[0].fs, FsType::Unknown);          // never invents a filesystem type
+  bool flagged = false;
+  for (auto& w : scan.partitions[0].warnings) if (w.find("encrypted (LUKS1)") != std::string::npos) flagged = true;
+  EXPECT_TRUE(flagged);
+}
+TEST(Partition, OrdinaryUnknownPartitionGetsNoEncryptionWarning) {
+  Bytes img(4 * 1024 * 1024, 0);
+  writeMbr(img, {{0x83, 2048, 4000}});          // all-zero payload: not a recognised filesystem, not encrypted
+  auto src = std::make_shared<MemorySource>(img);
+  auto scan = scanPartitionTable(*src);
+  annotateFilesystems(src, scan);
+  ASSERT_EQ(scan.partitions.size(), 1u);
+  for (auto& w : scan.partitions[0].warnings) EXPECT_EQ(w.find("encrypted"), std::string::npos);
+}

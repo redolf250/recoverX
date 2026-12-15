@@ -1,5 +1,6 @@
 // rxcli - headless front end to the RecoverX engine (used for end-to-end tests).
 #include "recoverx/acquisition.hpp"
+#include "recoverx/crypto_volume.hpp"
 #include "recoverx/device.hpp"
 #include "recoverx/exporter.hpp"
 #include "recoverx/scan.hpp"
@@ -48,7 +49,9 @@ int usage() {
       "  scan --image <file> [--no-carve] [--no-fs] [--lost] [--types jpeg,png] [--dups]\n"
       "  recover --image <file> --dest <dir> [--ids 1,2,3 | --all] [same scan options]\n"
       "  signatures\n"
-      "  devices\n");
+      "  devices\n"
+      "  encryption --source <file>                     (detect LUKS1/LUKS2/BitLocker/possible container; no password needed)\n"
+      "  unlock --source <file> --password <pw|-> --out <image>   (LUKS1 aes-xts-plain64 only; '-' reads the password from stdin)\n");
   return 2;
 }
 
@@ -74,9 +77,11 @@ int cmdParts(const Args& a) {
   auto scan = scanPartitionTable(*src);
   annotateFilesystems(src, scan);
   std::printf("scheme: %s%s\n", toString(scan.scheme), scan.protectiveMbr ? " (protective MBR)" : "");
-  for (auto& p : scan.partitions)
+  for (auto& p : scan.partitions) {
     std::printf("#%d %-9s start=%llu len=%s type=%s fs=%s status=%s conf=%s\n", p.index, p.status.c_str(), (unsigned long long)p.startByte,
                 human(p.lengthByte).c_str(), p.typeName.empty() ? p.typeId.c_str() : p.typeName.c_str(), toString(p.fs), p.status.c_str(), toString(p.confidence));
+    for (auto& w : p.warnings) std::printf("  note: %s\n", w.c_str());
+  }
   for (auto& w : scan.warnings) std::printf("warning: %s\n", w.c_str());
   if (a.count("lost")) {
     LostScanOptions o; o.stepBytes = 512;
@@ -154,6 +159,53 @@ int cmdAcquire(const Args& a) {
   for (auto& w : r.warnings) std::printf("warning: %s\n", w.c_str());
   return r.status == AcqStatus::Complete ? 0 : (r.status == AcqStatus::Failed ? 1 : 3);
 }
+
+int cmdEncryption(const Args& a) {
+  std::string e;
+  auto s = FileSource::open(str(a, "source"), &e);
+  if (!s) { std::fprintf(stderr, "error: %s\n", e.c_str()); return 1; }
+  auto info = identifyEncryption(*s);
+  std::printf("type: %s\nconfidence: %s\n", toString(info.type), toString(info.confidence));
+  if (!info.cipher.empty()) std::printf("cipher: %s\n", info.cipher.c_str());
+  if (!info.uuid.empty()) std::printf("uuid: %s\n", info.uuid.c_str());
+  for (auto& x : info.evidence) std::printf("evidence: %s\n", x.c_str());
+  for (auto& x : info.notes) std::printf("note: %s\n", x.c_str());
+  return info.type == EncryptionType::None ? 1 : 0;
+}
+
+// Unlocks a LUKS1 container with a user-supplied passphrase and writes the decrypted payload to a
+// new file (FR-ENC-001/002: never bypasses encryption; the password is never logged or echoed back).
+int cmdUnlock(const Args& a) {
+  std::string e;
+  auto s = FileSource::open(str(a, "source"), &e);
+  if (!s) { std::fprintf(stderr, "error: %s\n", e.c_str()); return 1; }
+  std::string pw = str(a, "password");
+  if (pw == "-") {
+    if (!std::getline(std::cin, pw) || pw.empty()) { std::fprintf(stderr, "error: no password read from stdin\n"); return 1; }
+  }
+  if (pw.empty()) { std::fprintf(stderr, "error: --password is required\n"); return 2; }
+  auto r = unlockLuks1(s, pw);
+  if (!r.ok) { std::fprintf(stderr, "error: %s\n", r.error.c_str()); return 1; }
+  std::printf("unlocked with key slot %u, cipher %s\n", r.keyslotUsed, r.cipher.c_str());
+  auto out = str(a, "out");
+  if (out.empty()) { std::printf("plaintext size: %llu bytes (no --out given; nothing written)\n", (unsigned long long)r.plaintext->size()); return 0; }
+  std::FILE* f = std::fopen(out.c_str(), "wbx");   // never overwrite an existing file
+  if (!f) { std::fprintf(stderr, "error: cannot create '%s' (it may already exist)\n", out.c_str()); return 1; }
+  Bytes buf(1u << 20);
+  std::uint64_t pos = 0, total = r.plaintext->size();
+  bool ok = true;
+  while (pos < total && ok) {
+    std::size_t n = static_cast<std::size_t>(std::min<std::uint64_t>(buf.size(), total - pos));
+    auto rr = readFully(*r.plaintext, pos, MutByteSpan(buf.data(), n));
+    if (!rr.ok() && rr.bytes < n) { std::fprintf(stderr, "error: read failed at offset %llu\n", (unsigned long long)pos); ok = false; break; }
+    if (std::fwrite(buf.data(), 1, n, f) != n) { std::fprintf(stderr, "error: write failed (destination full?)\n"); ok = false; break; }
+    pos += n;
+  }
+  std::fclose(f);
+  if (!ok) { std::remove(out.c_str()); return 1; }
+  std::printf("wrote %llu bytes to %s\n", (unsigned long long)total, out.c_str());
+  return 0;
+}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -187,6 +239,8 @@ int main(int argc, char** argv) {
     return 0;
   }
   if (cmd == "signatures") { for (auto& s : builtinSignatures()) std::printf("%-6s %-5s %s\n", s.type.c_str(), s.extension.c_str(), s.description.c_str()); return 0; }
+  if (cmd == "encryption") return cmdEncryption(a);
+  if (cmd == "unlock") return cmdUnlock(a);
   if (cmd == "verify") {
     std::string act;
     bool ok = verifyImage(str(a, "image"), str(a, "sha256"), &act);
