@@ -60,7 +60,15 @@ ScanResult scanSource(SourcePtr src, const ScanOptions& opt) {
     auto c = carve(*src, co);
     res.skipped = std::move(c.skipped);
     for (auto& w : c.warnings) res.warnings.push_back(w);
+    std::vector<Finding> carvedCopy = c.findings;
     for (auto& f : c.findings) res.findings.push_back(std::move(f));
+    if (opt.reconstruct && !cancelled()) {
+      prog("reconstruction (experimental)", 0);
+      ReconOptions ro = opt.recon;
+      ro.clusterSize = std::max<std::uint32_t>(ro.clusterSize, src->sectorSize());
+      for (auto& f : reconstructionFindings(*src, carvedCopy, ro, 0)) res.findings.push_back(std::move(f));
+      prog("reconstruction (experimental)", 1);
+    }
   }
   res.cancelled = cancelled();
 

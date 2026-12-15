@@ -3,6 +3,7 @@
 #include "recoverx/carver.hpp"
 #include "recoverx/fat32.hpp"
 #include "recoverx/partition.hpp"
+#include "recoverx/reconstruct.hpp"
 #include <functional>
 
 namespace rx {
@@ -14,6 +15,8 @@ struct ScanOptions {
   bool includeAllocated = true;
   bool carving = true;
   bool markDuplicateFiles = false;
+  bool reconstruct = false;      // EXPERIMENTAL: join two-fragment PNG/ZIP files; off by default
+  ReconOptions recon;
   CarveOptions carve;
   LostScanOptions lost;
   std::atomic_bool* cancel = nullptr;

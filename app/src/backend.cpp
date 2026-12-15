@@ -173,6 +173,7 @@ void Backend::startScan(const QVariantMap& o) {
   opt.carving = o.value("carving", true).toBool();
   opt.lostPartitions = o.value("lost", false).toBool();
   opt.markDuplicateFiles = o.value("dups", false).toBool();
+  opt.reconstruct = o.value("reconstruct", false).toBool() && opt.carving;
   opt.includeAllocated = o.value("allocated", true).toBool();
   opt.carve.alignment = std::uint32_t(alignment_);
   for (auto& t : o.value("types").toStringList()) opt.carve.types.insert(s8(t));
@@ -180,10 +181,10 @@ void Backend::startScan(const QVariantMap& o) {
   opt.cancel = &cancel_;
   cancel_ = false;
   setBusy(true); setError({}); setPhase(tr("Starting"), 0); setStatus(tr("Scanning (read-only)…"));
-  const QString params = QStringLiteral("partitions=%1;filesystems=%2;carving=%3;lostPartitions=%4;allocated=%5;types=%6;alignment=%7")
+  const QString params = QStringLiteral("partitions=%1;filesystems=%2;carving=%3;lostPartitions=%4;allocated=%5;types=%6;alignment=%7;reconstructExperimental=%8")
                              .arg(opt.partitions).arg(opt.filesystems).arg(opt.carving).arg(opt.lostPartitions).arg(opt.includeAllocated)
                              .arg(o.value("types").toStringList().isEmpty() ? QStringLiteral("all") : o.value("types").toStringList().join(','))
-                             .arg(alignment_);
+                             .arg(alignment_).arg(opt.reconstruct);
   if (store_ && !sessionId_.isEmpty()) {
     jobId_ = store_->beginJob(s8(sessionId_), "scan", s8(params));
     store_->setStatus(s8(sessionId_), "scanning");
