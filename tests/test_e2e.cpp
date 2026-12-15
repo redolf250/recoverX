@@ -73,6 +73,23 @@ TEST(EndToEnd, ScanFindsAllocatedDeletedAndCarvedFiles) {
   std::set<std::uint64_t> ids; for (auto& f : r.findings) ids.insert(f.id);
   EXPECT_EQ(ids.size(), r.findings.size());
 }
+// the same bytes found by both methods are linked, not presented as unrelated files
+TEST(EndToEnd, CarvedCopyOfFilesystemFileIsLinkedToIt) {
+  Fat32Builder b;
+  auto png = makePng(12, 12, 1500, 2);
+  auto ref = b.addFile(2, "PIC", "PNG", png, "Picture.png");
+  b.remove(ref);
+  Bytes img(2048ull * 512 + b.img.size() + 4096, 0);
+  writeMbr(img, {{0x0C, 2048, std::uint32_t(b.img.size() / 512)}});
+  std::copy(b.img.begin(), b.img.end(), img.begin() + 2048 * 512);
+  auto src = std::make_shared<MemorySource>(img);
+  auto r = scanSource(src);
+  const Finding *meta = nullptr, *carved = nullptr;
+  for (auto& f : r.findings) { if (f.name == "Picture.png") meta = &f; if (f.method == Method::Carving && f.fileType == "png") carved = &f; }
+  ASSERT_TRUE(meta); ASSERT_TRUE(carved);
+  EXPECT_EQ(carved->containedIn, meta->id);
+  EXPECT_EQ(meta->containedIn, 0u);
+}
 TEST(EndToEnd, ScanWithoutPartitionTableFindsLostVolume) {
   auto d = makeDisk();
   std::fill(d.img.begin(), d.img.begin() + 512, 0);    // wipe the MBR
