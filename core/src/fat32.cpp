@@ -324,7 +324,7 @@ Fat32Result analyzeFat32(IBlockSource& region, const Fat32Options& opt) {
   res.identity = identifyFilesystem(region);
   Vol v(region, opt, res);
   if (!v.init()) return res;
-  Walker w{v, res};
+  Walker w{v, res, 1, 0, {}, {}};
   w.walkDir(v.g.root, "", true, false, 0);
   res.ok = true;
   return res;
