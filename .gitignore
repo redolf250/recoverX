@@ -1,0 +1,6 @@
+build/
+build-*/
+*.img
+*.map
+.vs/
+CMakeUserPresets.json

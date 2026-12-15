@@ -1,0 +1,6 @@
+find_package(GTest REQUIRED)
+include(GoogleTest)
+file(GLOB RX_TEST_SOURCES CONFIGURE_DEPENDS *.cpp)
+add_executable(rx_tests ${RX_TEST_SOURCES})
+target_link_libraries(rx_tests PRIVATE recoverx_core GTest::gtest_main)
+gtest_discover_tests(rx_tests DISCOVERY_MODE PRE_TEST)
