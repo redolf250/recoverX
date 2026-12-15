@@ -1,5 +1,6 @@
 // rxcli - headless front end to the RecoverX engine (used for end-to-end tests).
 #include "recoverx/acquisition.hpp"
+#include "recoverx/device.hpp"
 #include "recoverx/exporter.hpp"
 #include "recoverx/scan.hpp"
 #include "recoverx/sha256.hpp"
@@ -46,7 +47,8 @@ int usage() {
       "  parts --image <file> [--lost]\n"
       "  scan --image <file> [--no-carve] [--no-fs] [--lost] [--types jpeg,png] [--dups]\n"
       "  recover --image <file> --dest <dir> [--ids 1,2,3 | --all] [same scan options]\n"
-      "  signatures\n");
+      "  signatures\n"
+      "  devices\n");
   return 2;
 }
 
@@ -177,6 +179,13 @@ int main(int argc, char** argv) {
   if (cmd == "parts") return cmdParts(a);
   if (cmd == "scan") return cmdScan(a);
   if (cmd == "recover") return cmdRecover(a);
+  if (cmd == "devices") {
+    for (auto& d : enumerateDevices()) {
+      std::printf("%-26s %-15s %-34s %10s  sector=%u  %s%s%s\n", d.id.c_str(), toString(d.kind), d.displayName.c_str(), human(d.capacityBytes).c_str(),
+                  d.logicalSector, d.transport.empty() ? "-" : d.transport.c_str(), d.mounted ? "  [mounted]" : "", d.isSystemDisk ? "  [system]" : "");
+    }
+    return 0;
+  }
   if (cmd == "signatures") { for (auto& s : builtinSignatures()) std::printf("%-6s %-5s %s\n", s.type.c_str(), s.extension.c_str(), s.description.c_str()); return 0; }
   if (cmd == "verify") {
     std::string act;

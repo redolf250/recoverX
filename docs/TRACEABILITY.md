@@ -21,7 +21,11 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | SRS 10.1 stop on deterioration | — | ✅ | Acquire.StopsAfterConsecutiveFailures |
 | FR-ACQ-003 metadata recorded | P0 | ⏳ | M6 (session record) |
 | FR-ACQ-010 write-protection workflow | P0 | ⏳ | M6/M8 |
-| FR-DEV-001/002/003/005/006/007 device discovery | P0/P1 | ⏳ | M1b (device enumeration) |
+| FR-DEV-001/002/003 enumeration, fields, source types | P0 | ✅ | Devices.EnumerationReturnsTypedAndLabelledEntries ; Devices.ImageFileIsDescribedAsImage (Windows verified; Linux adapter written, **untested**) |
+| FR-DEV-005 warn when mounted | P0 | ✅ (engine) | Devices.MountedSourcesProduceActionableWarnings (UI display: M5) |
+| FR-DEV-006 explicit confirmation before raw access | P0 | ⏳ | M5 (confirmation dialog; engine never auto-opens devices) |
+| FR-DEV-007 disconnect handling | P1 | ✅ (engine) | RawSource.MissingSourceReportsDisconnectedWithExplanation ; Disconnected error code in acquisition log |
+| SRS 7.2 raw access read-only, explains privileges | P0 | ✅ | RawSource.* (GENERIC_READ / O_RDONLY only; PermissionDenied carries explanation) |
 | FR-PAR-001 MBR/GPT detection | P0 | ✅ | Mbr.ParsesPrimaryPartitionsWithExactOffsets ; Gpt.ParsesValidTableWithProtectiveMbr ; Gpt.FallsBackToBackupWhenPrimaryCorrupt ; Gpt.CorruptEntryArrayRejectedByCrc ; Mbr.MissingSignatureIsReported |
 | FR-PAR-002 list partitions | P0 | ✅ | Mbr.ParsesPrimaryPartitionsWithExactOffsets ; Mbr.WalksExtendedBootRecordChain |
 | FR-PAR-003 lost partitions with evidence | P1 | ✅ | LostPartitions.FoundWithEvidenceAfterTableWiped ; LostPartitions.KnownPartitionsAreNotReReported |
