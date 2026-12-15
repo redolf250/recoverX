@@ -29,8 +29,13 @@ All tests read generated fixtures. No test reads a real physical device.
 ## E-5 Filesystem support matrix (FR-FS-007) - state at M3
 | Filesystem | Identification | Metadata parsing / deleted-file recovery |
 |---|---|---|
-| FAT32 | yes (multi-indicator) | M4 |
+| FAT32 | yes (multi-indicator) | **implemented**: allocated + deleted files, LFN, subdirectories, deleted-directory descent. Deleted-file data assumes contiguous allocation (FAT chain is erased on delete) and is labelled Uncertain/Medium at best |
 | exFAT | yes | planned (M4 if time permits; otherwise carving only) |
 | ext2/3/4 | yes (ext4 vs ext3 vs ext2 by feature flags) | not implemented in this baseline; carving only |
 | NTFS | yes | not implemented in this baseline; carving only (no NTFS fixture generator available on the build host) |
 Identification is validated against synthetic boot-structure fixtures; real-world images from mkfs tools are a follow-up item.
+
+## E-6 Carving support matrix (Appendix B) - state at M4
+JPEG, PNG, PDF, ZIP (+ docx/xlsx/pptx/jar/apk classification), MP4. Known limits: a truncated MP4/PDF followed by unrelated data may be
+indistinguishable from a complete file (reported with Medium/Low confidence and a rationale); headers are tested at sector-aligned
+offsets by default (`alignment` = 1 for byte-granular scans); ZIP64 and encrypted/streamed ZIPs without a central directory are Partial.

@@ -4,3 +4,8 @@ file(GLOB RX_TEST_SOURCES CONFIGURE_DEPENDS *.cpp)
 add_executable(rx_tests ${RX_TEST_SOURCES})
 target_link_libraries(rx_tests PRIVATE recoverx_core GTest::gtest_main)
 gtest_discover_tests(rx_tests DISCOVERY_MODE PRE_TEST)
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  target_compile_options(rx_tests PRIVATE -Wno-conversion)   # fixture builders do byte packing
+endif()
+add_dependencies(rx_tests rxcli)
+target_compile_definitions(rx_tests PRIVATE RX_CLI_PATH="$<TARGET_FILE:rxcli>")
