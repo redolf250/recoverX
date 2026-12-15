@@ -29,6 +29,28 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | FR-FS-001 multi-indicator identification | P0 | ✅ | FsId.Fat32/Ntfs/Exfat/Ext234Distinguished ; FsId.DamagedStructureLowersConfidenceAndWarns |
 | FR-FS-006 malformed => warnings not crashes | P0 | ✅ | Partition.MutationFuzzNeverCrashes ; Mbr.FlagsOverlapAndOutOfBoundsWithoutCrashing ; Mbr.EbrLoopIsDetected ; FsId.TinyRegionDoesNotCrash |
 | NFR-REL-001 (partition/FS ident.) | P0 | ✅ | Partition.MutationFuzzNeverCrashes (400 mutated images) |
-| FR-FS-002..005, FR-FS-007, FR-CAR-*, FR-EXP-* | | ⏳ | M4 |
+| FR-FS-002 metadata fields (FAT32) | P1 | ✅ | Fat32.AllocatedFilesContiguousAndFragmented ; Fat32.LongNamesAndSubdirectoryPaths |
+| FR-FS-003 deleted-file candidates | P0 | ✅ | Fat32.DeletedFileWithLongNameRecoveredWithOriginalName ; Fat32.DeletedDirectoryContentsKeepOriginalPath |
+| FR-FS-004 original vs inferred names | P0 | ✅ | Fat32.DeletedShortNameFirstCharIsInferredNotOriginal ; Fat32.DeletedFileWithLongNameRecoveredWithOriginalName |
+| FR-FS-005 allocated/deleted labels | P1 | ✅ | Fat32.AllocatedFiles* ; Fat32.Deleted* |
+| FR-FS-006 corrupt metadata => warnings | P0 | ✅ | Fat32.DirectoryLoopDoesNotHang ; Fat32.InvalidStartClusterProducesLowConfidenceFinding ; Fat32.MutationFuzzNeverCrashesOrReadsOutOfBounds |
+| FR-FS-007 support matrix documented | P0 | ✅ | docs/SRS_ERRATA.md E-5 (in-app display: M5) |
+| FR-CAR-001 scan for signatures | P0 | ✅ | Carver.FindsAllSupportedTypesWithExactBoundaries |
+| FR-CAR-002 versioned signature pack | P0 | ✅ | Carver.FindsAllSupportedTypesWithExactBoundaries (pack id stored per finding) |
+| FR-CAR-003 length rules per type | P1 | ✅ | Carver.FindsAllSupportedTypesWithExactBoundaries ; Carver.ZipFamilyClassification ; Carver.ZipWithCommentLengthIsRespected |
+| FR-CAR-004 uncertain => partial | P0 | ✅ | Carver.TruncatedFilesArePartial ; Carver.PngWithCorruptedChunkIsPartial ; Carver.Mp4CutOffAtEndOfSourceIsPartial |
+| FR-CAR-005 overlaps/duplicates | P1 | ✅ | Carver.NestedAndDuplicateCandidatesAreFlagged |
+| FR-CAR-006 filters | P1 | ✅ | Carver.FiltersByTypeRangeAndMaxSize |
+| FR-CAR-007 provenance (offset+method) | P0 | ✅ | Carver.FindsAllSupportedTypesWithExactBoundaries |
+| SRS 10.4 window-boundary overlap | — | ✅ | Carver.FindsFilesAcrossWindowBoundaries |
+| FR-EXP-001 non-executing preview | P0 | ✅ | Preview.ImagesDimensionsTextAndBinaryNeverExecute |
+| FR-EXP-002 filter/sort | P1 | ✅ | Findings.FilterAndSort |
+| FR-EXP-003 selective export | P0 | ✅ | Export.OnlySelectedFilesAreWrittenWithManifest |
+| FR-EXP-004 destination separate from source | P0 | ✅ | Destination.RefusesSourceAndSourceVolume ; Export.RefusesSameDestinationAsSource ; EndToEnd.CliRecoverWritesFilesAndLeavesSourceUntouched |
+| FR-EXP-005 collisions / hostile names | P0 | ✅ | Export.CollisionsAreResolvedDeterministicallyAndNeverOverwrite ; Export.HostilePathsCannotEscapeDestination ; Sanitize.* |
+| FR-EXP-006 manifest with hashes | P1 | ✅ | Export.OnlySelectedFilesAreWrittenWithManifest |
+| FR-EXP-007 partial/unvalidated visible | P0 | ✅ | Export.UnreadableBytesAreFlaggedPartialNotSilentlyValid ; Export.DeletedFatFileRecoveredByteForByte |
+| End-to-end recover (CLI) | — | ✅ | EndToEnd.* |
+| NFR-REL-001 (FAT32/carver parsers) | P0 | ✅ | Fat32.MutationFuzz* ; Carver.MalformedInputNeverCrashes |
 | FR-SES-*, FR-REP-* | | ⏳ | M6 |
 | FR-FRG-*, FR-ENC-* | P2 | ⏳ | M7 |
