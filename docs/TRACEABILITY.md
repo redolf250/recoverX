@@ -22,6 +22,13 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | FR-ACQ-003 metadata recorded | P0 | ⏳ | M6 (session record) |
 | FR-ACQ-010 write-protection workflow | P0 | ⏳ | M6/M8 |
 | FR-DEV-001/002/003/005/006/007 device discovery | P0/P1 | ⏳ | M1b (device enumeration) |
-| FR-PAR-*, FR-FS-*, FR-CAR-*, FR-EXP-* | | ⏳ | M3, M4 |
+| FR-PAR-001 MBR/GPT detection | P0 | ✅ | Mbr.ParsesPrimaryPartitionsWithExactOffsets ; Gpt.ParsesValidTableWithProtectiveMbr ; Gpt.FallsBackToBackupWhenPrimaryCorrupt ; Gpt.CorruptEntryArrayRejectedByCrc ; Mbr.MissingSignatureIsReported |
+| FR-PAR-002 list partitions | P0 | ✅ | Mbr.ParsesPrimaryPartitionsWithExactOffsets ; Mbr.WalksExtendedBootRecordChain |
+| FR-PAR-003 lost partitions with evidence | P1 | ✅ | LostPartitions.FoundWithEvidenceAfterTableWiped ; LostPartitions.KnownPartitionsAreNotReReported |
+| FR-PAR-005 no repair path | P0 | ✅ | Partition.ScanningDoesNotModifySource (no write API exists) |
+| FR-FS-001 multi-indicator identification | P0 | ✅ | FsId.Fat32/Ntfs/Exfat/Ext234Distinguished ; FsId.DamagedStructureLowersConfidenceAndWarns |
+| FR-FS-006 malformed => warnings not crashes | P0 | ✅ | Partition.MutationFuzzNeverCrashes ; Mbr.FlagsOverlapAndOutOfBoundsWithoutCrashing ; Mbr.EbrLoopIsDetected ; FsId.TinyRegionDoesNotCrash |
+| NFR-REL-001 (partition/FS ident.) | P0 | ✅ | Partition.MutationFuzzNeverCrashes (400 mutated images) |
+| FR-FS-002..005, FR-FS-007, FR-CAR-*, FR-EXP-* | | ⏳ | M4 |
 | FR-SES-*, FR-REP-* | | ⏳ | M6 |
 | FR-FRG-*, FR-ENC-* | P2 | ⏳ | M7 |

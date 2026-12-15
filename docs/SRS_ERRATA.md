@@ -25,3 +25,12 @@ Developed and tested on Windows (MSYS2 UCRT64, GCC, Qt 6.12). Linux adapters are
 
 ## E-4 Test-data policy
 All tests read generated fixtures. No test reads a real physical device.
+
+## E-5 Filesystem support matrix (FR-FS-007) - state at M3
+| Filesystem | Identification | Metadata parsing / deleted-file recovery |
+|---|---|---|
+| FAT32 | yes (multi-indicator) | M4 |
+| exFAT | yes | planned (M4 if time permits; otherwise carving only) |
+| ext2/3/4 | yes (ext4 vs ext3 vs ext2 by feature flags) | not implemented in this baseline; carving only |
+| NTFS | yes | not implemented in this baseline; carving only (no NTFS fixture generator available on the build host) |
+Identification is validated against synthetic boot-structure fixtures; real-world images from mkfs tools are a follow-up item.

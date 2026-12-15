@@ -1,4 +1,5 @@
 #include "recoverx/common.hpp"
+#include <array>
 #include <chrono>
 #include <ctime>
 
@@ -27,6 +28,32 @@ ErrorCode errorFromString(const std::string& s) noexcept {
     if (s == toString(c)) return c;
   }
   return ErrorCode::Invalid;
+}
+
+const char* toString(Confidence c) noexcept {
+  switch (c) {
+    case Confidence::Unverified: return "unverified";
+    case Confidence::Low: return "low";
+    case Confidence::Medium: return "medium";
+    case Confidence::High: return "high";
+    case Confidence::Partial: return "partial";
+  }
+  return "?";
+}
+
+std::uint32_t crc32(const std::uint8_t* d, std::size_t n, std::uint32_t seed) noexcept {
+  static const auto table = [] {
+    std::array<std::uint32_t, 256> t{};
+    for (std::uint32_t i = 0; i < 256; ++i) {
+      std::uint32_t c = i;
+      for (int k = 0; k < 8; ++k) c = (c & 1) ? 0xEDB88320u ^ (c >> 1) : c >> 1;
+      t[i] = c;
+    }
+    return t;
+  }();
+  std::uint32_t c = ~seed;
+  for (std::size_t i = 0; i < n; ++i) c = table[(c ^ d[i]) & 0xFF] ^ (c >> 8);
+  return ~c;
 }
 
 std::string utcNowIso() {
