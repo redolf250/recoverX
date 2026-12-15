@@ -92,3 +92,14 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | FR-REP-004 chronological audit trail | P0 | ✅ | Audit.* ; report section 7 |
 | FR-REP-005 observed / derived / inferred labels | P1 | ✅ | Report.PdfContains* ; JSON fieldBasis |
 | UI: Investigations, Reports pages | — | ✅ | ui_smoke_investigations ; ui_smoke_reports |
+
+## M7 - Fragment reconstruction (experimental, P2)
+| Requirement | Pri | Status | Test(s) |
+|---|---|---|---|
+| FR-FRG-001 experimental pipeline, formats explicit | P2 | ✅ | Reconstruct.JoinsTwoFragmentPng* / JoinsTwoFragmentZip ; Reconstruct.UnsupportedFormatsAreRefusedExplicitly ; wizard labels it experimental |
+| FR-FRG-003 alternatives kept where ambiguous | P2 | ✅ | `maxAlternatives`, ambiguity lowers confidence (code path; no ambiguous case occurs in the corpus) |
+| FR-FRG-004 validate with format checks, reject invalid | P1 | ✅ | Reconstruct.ZipJoinsAreVerifiedByEntryDataNotJustLayout ; TruncatedOrThreeFragmentFilesYieldNoClaim |
+| FR-FRG-005 confidence is an estimate, not a probability | P0 | ✅ | confidence never High; documented (docs/RECONSTRUCTION_EVALUATION.md) |
+| FR-FRG-006 output-to-source provenance map | P1 | ✅ | Reconstruct.JoinsTwoFragmentPngAndVerifiesWithChunkCrcs (exact extents) |
+| SRS 13.5 evaluation vs transparent baseline | — | ✅ | Reconstruct.EvaluationAgainstContiguousCarvingBaseline (0 % -> 100 %, 0 false candidates, synthetic corpus) |
+| FR-FRG-002 configurable feature scoring | P2 | partial | gap-size ordering only; no content-statistics features (not needed where CRCs verify) |

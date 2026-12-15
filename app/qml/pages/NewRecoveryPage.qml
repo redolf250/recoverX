@@ -13,6 +13,7 @@ Item {
     property bool useFs: true
     property bool useCarve: true
     property bool useLost: false
+    property bool useRecon: false
     property bool useAllocated: true
     property var chosenTypes: []        // empty = all supported types
     property bool confirmed: false
@@ -123,7 +124,8 @@ Item {
                             model: [
                                 { k: "fs", t: qsTr("Deleted and existing files (names and folders)"), d: qsTr("Reads the filesystem records. Best results; keeps original names and folders. Available for FAT32.") },
                                 { k: "carve", t: qsTr("Search for files by their contents (carving)"), d: qsTr("Finds JPEG, PNG, PDF, ZIP/Office and MP4 files even when the filesystem is gone. Names are not recoverable this way.") },
-                                { k: "lost", t: qsTr("Search for lost partitions"), d: qsTr("Looks for volumes the partition table no longer lists. Slower; results are candidates, not confirmed.") }
+                                { k: "lost", t: qsTr("Search for lost partitions"), d: qsTr("Looks for volumes the partition table no longer lists. Slower; results are candidates, not confirmed.") },
+                                { k: "recon", t: qsTr("Try to reconstruct split files (experimental)"), d: qsTr("Joins PNG and uncompressed ZIP files stored in two pieces, and only when the file's own checksums prove the join. Ambiguous or unverifiable cases are reported as such, never guessed.") }
                             ]
                             Rectangle {
                                 Layout.fillWidth: true
@@ -137,8 +139,8 @@ Item {
                                     spacing: 12
                                     AppSwitch {
                                         id: sw
-                                        checked: modelData.k === "fs" ? page.useFs : modelData.k === "carve" ? page.useCarve : page.useLost
-                                        onToggled: { if (modelData.k === "fs") page.useFs = checked; else if (modelData.k === "carve") page.useCarve = checked; else page.useLost = checked }
+                                        checked: modelData.k === "fs" ? page.useFs : modelData.k === "carve" ? page.useCarve : modelData.k === "recon" ? page.useRecon : page.useLost
+                                        onToggled: { if (modelData.k === "fs") page.useFs = checked; else if (modelData.k === "carve") page.useCarve = checked; else if (modelData.k === "recon") page.useRecon = checked; else page.useLost = checked }
                                         Accessible.name: modelData.t
                                     }
                                     ColumnLayout {
@@ -220,7 +222,7 @@ Item {
                         SectionTitle { title: qsTr("Review") }
                         InfoRow { label: qsTr("Reads from"); value: backend.sourceName + "  (" + backend.sourceKind + ")" }
                         InfoRow { label: qsTr("Writes to"); value: qsTr("Nothing during the scan. Recovered files only go to the folder you choose, after you select them.") }
-                        InfoRow { label: qsTr("Methods"); value: [page.useFs ? qsTr("filesystem records") : "", page.useCarve ? qsTr("content carving") : "", page.useLost ? qsTr("lost-partition search") : ""].filter(function (s) { return s !== "" }).join(", ") }
+                        InfoRow { label: qsTr("Methods"); value: [page.useFs ? qsTr("filesystem records") : "", page.useCarve ? qsTr("content carving") : "", page.useLost ? qsTr("lost-partition search") : "", page.useRecon && page.useCarve ? qsTr("split-file reconstruction (experimental)") : ""].filter(function (s) { return s !== "" }).join(", ") }
                         AppCheckBox {
                             id: confirmCb
                             text: qsTr("I understand that the source will only be read and recovered files must be saved to a different drive.")
@@ -245,7 +247,7 @@ Item {
                         PrimaryButton {
                             text: qsTr("Start scan")
                             enabled: page.canStart
-                            onClicked: { page.startedHere = true; backend.startScan({ filesystems: page.useFs, partitions: true, carving: page.useCarve, lost: page.useLost, allocated: page.useAllocated, types: page.chosenTypes }) }
+                            onClicked: { page.startedHere = true; backend.startScan({ filesystems: page.useFs, partitions: true, carving: page.useCarve, lost: page.useLost, reconstruct: page.useRecon && page.useCarve, allocated: page.useAllocated, types: page.chosenTypes }) }
                         }
                     }
                     Item { Layout.preferredHeight: 20 }
