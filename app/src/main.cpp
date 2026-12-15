@@ -6,6 +6,7 @@
 #include <QQmlContext>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QTemporaryDir>
 #include <QTimer>
 
 int main(int argc, char** argv) {
@@ -26,6 +27,12 @@ int main(int argc, char** argv) {
   cli.addOptions({shot, page, image, scan, light, selectAll, stepOpt});
   cli.process(app);
 
+  // Screenshot / verification runs must never touch the user's real settings or session history.
+  QTemporaryDir isolated;
+  if (cli.isSet(shot)) {
+    if (qEnvironmentVariableIsEmpty("RECOVERX_SETTINGS_FILE")) qputenv("RECOVERX_SETTINGS_FILE", isolated.filePath("settings.ini").toUtf8());
+    if (qEnvironmentVariableIsEmpty("RECOVERX_DB")) qputenv("RECOVERX_DB", isolated.filePath("sessions.db").toUtf8());
+  }
   Backend backend;
   if (cli.isSet(light)) backend.setTheme("light");
   QQmlApplicationEngine engine;

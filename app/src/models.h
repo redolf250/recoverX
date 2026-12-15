@@ -2,6 +2,7 @@
 #include "recoverx/device.hpp"
 #include "recoverx/partition.hpp"
 #include "recoverx/finding.hpp"
+#include "recoverx/session.hpp"
 #include <QAbstractListModel>
 #include <QSet>
 #include <QSortFilterProxyModel>
@@ -93,4 +94,32 @@ class FindingsProxy : public QSortFilterProxyModel {
   void refresh();
   QString text_, type_, method_, completeness_, state_, sortKey_ = QStringLiteral("offset");
   bool asc_ = true;
+};
+
+class SessionModel : public QAbstractListModel {
+  Q_OBJECT
+ public:
+  enum Roles { IdRole = Qt::UserRole + 1, TitleRole, ModeRole, StatusRole, CreatedRole, OperatorRole, CaseRole, EvidenceRole, SourceRole, LockedRole, UpdatedRole };
+  using QAbstractListModel::QAbstractListModel;
+  int rowCount(const QModelIndex& p = {}) const override { return p.isValid() ? 0 : int(items_.size()); }
+  QVariant data(const QModelIndex& i, int role) const override;
+  QHash<int, QByteArray> roleNames() const override;
+  void setSessions(std::vector<rx::SessionInfo> s);
+  int rowOf(const QString& id) const;
+  const rx::SessionInfo* at(int row) const { return row >= 0 && row < int(items_.size()) ? &items_[size_t(row)] : nullptr; }
+ private:
+  std::vector<rx::SessionInfo> items_;
+};
+
+class AuditModel : public QAbstractListModel {
+  Q_OBJECT
+ public:
+  enum Roles { SeqRole = Qt::UserRole + 1, TimeRole, ActorRole, OriginRole, ActionRole, ObjectRole, ResultRole, DetailsRole };
+  using QAbstractListModel::QAbstractListModel;
+  int rowCount(const QModelIndex& p = {}) const override { return p.isValid() ? 0 : int(items_.size()); }
+  QVariant data(const QModelIndex& i, int role) const override;
+  QHash<int, QByteArray> roleNames() const override;
+  void setEvents(std::vector<rx::AuditEvent> e);
+ private:
+  std::vector<rx::AuditEvent> items_;
 };

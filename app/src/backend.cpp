@@ -6,6 +6,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QStandardPaths>
 #include <QtConcurrent>
 #include <algorithm>
 #include <cmath>
@@ -25,6 +26,16 @@ Backend::Backend(QObject* parent) : QObject(parent), devices_(this), partitions_
   proxy_.setSourceModel(&findings_);
   connect(&findings_, &FindingsModel::selectionChanged, this, &Backend::selectionChanged);
   loadSettings();
+  dbPath_ = qEnvironmentVariable("RECOVERX_DB");
+  if (dbPath_.isEmpty()) {
+    auto dir = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation);
+    QDir().mkpath(dir);
+    dbPath_ = QDir(dir).filePath("recoverx.db");
+  }
+  std::string err;
+  store_ = rx::SessionStore::open(dbPath_.toStdString(), &err);
+  if (!store_) setError(tr("Session history is unavailable: %1").arg(q(err)));
+  refreshSessions();
   setStatus(tr("Open a disk image or choose a device to begin."));
 }
 Backend::~Backend() {
@@ -74,7 +85,7 @@ void Backend::setError(const QString& e) { if (error_ != e) { error_ = e; emit e
 // ---------- sources ----------
 void Backend::refreshDevices() { devices_.setDevices(rx::enumerateDevices()); }
 
-void Backend::setSource(rx::SourcePtr s, const QString& name, const QString& path, const QString& kind, const QStringList& warnings) {
+void Backend::setSource(rx::SourcePtr s, const QString& name, const QString& path, const QString& kind, const QStringList& warnings, bool newSession) {
   src_ = std::move(s);
   hexSrc_ = src_;
   srcName_ = name; srcPath_ = path; srcKind_ = kind; srcWarnings_ = warnings; hexRegionName_ = tr("Whole source");
@@ -93,7 +104,9 @@ void Backend::setSource(rx::SourcePtr s, const QString& name, const QString& pat
   }
   setError({});
   setStatus(tr("Source ready: %1").arg(name));
-  emit sourceChanged(); emit summaryChanged(); emit selectionChanged(); emit hexRegionChanged();
+  restored_ = false;
+  if (newSession) beginSession();
+  emit sourceChanged(); emit summaryChanged(); emit selectionChanged(); emit hexRegionChanged(); emit sessionChanged();
 }
 
 bool Backend::openImage(const QUrl& url) {
@@ -124,6 +137,8 @@ bool Backend::openDevice(int row, bool confirmed) {
   QStringList w;
   for (auto& x : rx::sourceWarnings(*d)) w << q(x);
   setSource(s, q(d->displayName), q(d->id), q(rx::toString(d->kind)), w);
+  auditEvent(rx::Origin::User, "source.confirmed", q(d->id), "ok",
+             tr("User confirmed read-only access to a raw %1. %2 warning(s) were shown.").arg(q(rx::toString(d->kind))).arg(w.size()));
   return true;
 }
 
@@ -133,8 +148,10 @@ void Backend::closeSource() {
   partitions_.setPartitions({});
   findings_.setFindings({});
   scanDone_ = false; summary_.clear();
+  if (!sessionId_.isEmpty()) auditEvent(rx::Origin::User, "source.closed", srcPath_);
+  sessionId_.clear(); restored_ = false;
   setStatus(tr("Open a disk image or choose a device to begin."));
-  emit sourceChanged(); emit summaryChanged(); emit selectionChanged();
+  emit sourceChanged(); emit summaryChanged(); emit selectionChanged(); emit sessionChanged();
 }
 
 // ---------- scan ----------
@@ -143,6 +160,13 @@ void Backend::cancel() { cancel_ = true; setStatus(tr("Cancelling at the next sa
 void Backend::startScan(const QVariantMap& o) {
   if (!src_) { setError(tr("Choose a source first.")); return; }
   if (busy_) return;
+  const bool imageSource = srcKind_ == QLatin1String("disk image") || srcKind_ == QLatin1String("partial disk image");
+  // Forensic Mode: examine images, not live devices (acquisition first - technical safeguard, SRS 2.4)
+  if (mode_ == QLatin1String("forensic") && !imageSource) {
+    setError(tr("Forensic Mode examines an image, not the live device. Create an image first on the Acquisition page, then examine that image."));
+    auditEvent(rx::Origin::System, "scan.refused", srcPath_, "denied", "forensic mode requires an image source");
+    return;
+  }
   rx::ScanOptions opt;
   opt.partitions = o.value("partitions", true).toBool();
   opt.filesystems = o.value("filesystems", true).toBool();
@@ -156,6 +180,17 @@ void Backend::startScan(const QVariantMap& o) {
   opt.cancel = &cancel_;
   cancel_ = false;
   setBusy(true); setError({}); setPhase(tr("Starting"), 0); setStatus(tr("Scanning (read-only)…"));
+  const QString params = QStringLiteral("partitions=%1;filesystems=%2;carving=%3;lostPartitions=%4;allocated=%5;types=%6;alignment=%7")
+                             .arg(opt.partitions).arg(opt.filesystems).arg(opt.carving).arg(opt.lostPartitions).arg(opt.includeAllocated)
+                             .arg(o.value("types").toStringList().isEmpty() ? QStringLiteral("all") : o.value("types").toStringList().join(','))
+                             .arg(alignment_);
+  if (store_ && !sessionId_.isEmpty()) {
+    jobId_ = store_->beginJob(s8(sessionId_), "scan", s8(params));
+    store_->setStatus(s8(sessionId_), "scanning");
+    auditEvent(rx::Origin::User, "scan.started", srcPath_, "ok", params);
+  }
+  const bool integrity = mode_ == QLatin1String("forensic") && srcKind_ == QLatin1String("disk image") && !srcPath_.isEmpty();
+  const std::string path = s8(srcPath_);
   opt.progress = [this](const std::string& ph, double f) {
     auto now = QDateTime::currentMSecsSinceEpoch();
     if (now - lastProgressMs_ < 50 && f < 1.0) return;
@@ -163,21 +198,20 @@ void Backend::startScan(const QVariantMap& o) {
     QMetaObject::invokeMethod(this, [this, p = q(ph), f] { setPhase(p, f); }, Qt::QueuedConnection);
   };
   auto src = src_;
-  job_ = QtConcurrent::run([this, src, opt]() mutable {
+  job_ = QtConcurrent::run([this, src, opt, integrity, path]() mutable {
+    // Forensic integrity check: the examined image must be byte-identical before and after the scan.
+    std::string before, after;
+    if (integrity) before = rx::hashFile(path);
     auto r = rx::scanSource(src, opt);
-    QMetaObject::invokeMethod(this, [this, r = std::move(r)]() mutable { finishScan(std::move(r)); }, Qt::QueuedConnection);
+    if (integrity) after = rx::hashFile(path);
+    QMetaObject::invokeMethod(this, [this, r = std::move(r), b = q(before), a = q(after), integrity]() mutable { finishScan(std::move(r), b, a, integrity); },
+                              Qt::QueuedConnection);
   });
 }
 
-void Backend::finishScan(rx::ScanResult r) {
-  setBusy(false);
-  if (!r.partitionScan.partitions.empty() || !r.lostPartitions.empty()) {
-    auto all = r.partitionScan.partitions;
-    for (auto& l : r.lostPartitions) all.push_back(l);
-    partitions_.setPartitions(all);
-  }
+QVariantMap Backend::summarize(const std::vector<rx::Finding>& fs) const {
   int meta = 0, carved = 0, del = 0, alloc = 0, complete = 0, partial = 0, uncertain = 0;
-  for (auto& f : r.findings) {
+  for (auto& f : fs) {
     (f.method == rx::Method::Metadata ? meta : carved)++;
     if (f.state == rx::FileState::Deleted) ++del;
     if (f.state == rx::FileState::Allocated) ++alloc;
@@ -185,18 +219,49 @@ void Backend::finishScan(rx::ScanResult r) {
     if (f.completeness == rx::Completeness::Partial) ++partial;
     if (f.completeness == rx::Completeness::Uncertain) ++uncertain;
   }
+  return {{"total", int(fs.size())}, {"metadata", meta}, {"carved", carved}, {"deleted", del}, {"allocated", alloc}, {"complete", complete},
+          {"partial", partial}, {"uncertain", uncertain}, {"skippedRanges", 0}, {"filesystems", QStringList()}, {"cancelled", false}, {"lostPartitions", 0}};
+}
+
+void Backend::finishScan(rx::ScanResult r, const QString& hashBefore, const QString& hashAfter, bool integrityChecked) {
+  setBusy(false);
+  if (!r.partitionScan.partitions.empty() || !r.lostPartitions.empty()) {
+    auto all = r.partitionScan.partitions;
+    for (auto& l : r.lostPartitions) all.push_back(l);
+    partitions_.setPartitions(all);
+  }
+  summary_ = summarize(r.findings);
   QStringList fsl, warn;
   for (auto& s : r.filesystemsAnalysed) fsl << q(s);
   for (auto& w : r.warnings) warn << q(w);
-  summary_ = {{"total", int(r.findings.size())}, {"metadata", meta}, {"carved", carved}, {"deleted", del}, {"allocated", alloc}, {"complete", complete},
-              {"partial", partial}, {"uncertain", uncertain}, {"skippedRanges", int(r.skipped.size())}, {"filesystems", fsl},
-              {"cancelled", r.cancelled}, {"lostPartitions", int(r.lostPartitions.size())}};
+  summary_["filesystems"] = fsl; summary_["skippedRanges"] = int(r.skipped.size());
+  summary_["cancelled"] = r.cancelled; summary_["lostPartitions"] = int(r.lostPartitions.size());
   scanWarnings_ = warn;
   scanDone_ = true;
+  if (store_ && !sessionId_.isEmpty()) {
+    const std::string sid = s8(sessionId_);
+    store_->saveFindings(sid, r.findings);
+    if (integrityChecked) {
+      store_->setSource(sid, s8(srcPath_), src_ ? src_->size() : 0, s8(hashBefore));
+      const bool same = hashBefore == hashAfter && !hashBefore.isEmpty();
+      auditEvent(rx::Origin::System, "source.integrity", srcPath_, same ? "ok" : "CHANGED",
+                 tr("SHA-256 before scan %1; after scan %2").arg(hashBefore, hashAfter));
+      if (!same) setError(tr("WARNING: the source image changed while it was being examined. Do not rely on these results."));
+    }
+    const QString summaryText = tr("%1 finding(s): %2 from filesystem records, %3 carved; %4 not complete; %5 unreadable range(s) skipped")
+                                    .arg(r.findings.size()).arg(summary_["metadata"].toInt()).arg(summary_["carved"].toInt())
+                                    .arg(summary_["partial"].toInt() + summary_["uncertain"].toInt()).arg(r.skipped.size());
+    if (jobId_) store_->finishJob(jobId_, r.cancelled ? "cancelled" : "completed", s8(summaryText));
+    store_->setStatus(sid, r.cancelled ? "cancelled" : "completed");
+    auditEvent(rx::Origin::System, r.cancelled ? "scan.cancelled" : "scan.finished", srcPath_, "ok", summaryText);
+    if (!warn.isEmpty()) auditEvent(rx::Origin::System, "scan.warnings", srcPath_, "ok", warn.mid(0, 10).join(" | "));
+    jobId_ = 0;
+  }
   findings_.setFindings(std::move(r.findings));
   setStatus(r.cancelled ? tr("Scan cancelled. %1 item(s) found so far.").arg(totalCount()) : tr("Scan finished: %1 item(s) found.").arg(totalCount()));
   setPhase(r.cancelled ? tr("Cancelled") : tr("Done"), 1.0);
-  emit summaryChanged(); emit selectionChanged(); emit scanFinished();
+  refreshSessions();
+  emit summaryChanged(); emit selectionChanged(); emit scanFinished(); emit sessionChanged();
 }
 
 // ---------- selection / results ----------
@@ -242,7 +307,8 @@ QVariantMap Backend::checkDestination(const QUrl& dir) const {
 }
 
 void Backend::exportSelected(const QUrl& dir) {
-  if (!src_ || busy_) return;
+  if (busy_) return;
+  if (!src_) { setError(tr("Open the original source again to recover files from this saved session.")); return; }
   auto ids = findings_.selectedIds();
   if (ids.isEmpty()) { setError(tr("Select at least one item to recover.")); return; }
   std::set<std::uint64_t> sel;
@@ -256,6 +322,7 @@ void Backend::exportSelected(const QUrl& dir) {
   QString folder = localPath(dir);
   cancel_ = false;
   setBusy(true); setError({}); setPhase(tr("Recovering"), 0); setStatus(tr("Writing recovered files to the destination…"));
+  auditEvent(rx::Origin::User, "export.started", folder, "ok", tr("%1 item(s), %2").arg(sel.size()).arg(humanSize(findings_.selectedBytes())));
   job_ = QtConcurrent::run([this, src, findings, sel, eo, folder]() mutable {
     auto rep = rx::exportFindings(*src, findings, sel, eo);
     QMetaObject::invokeMethod(this, [this, rep, folder]() {
@@ -265,13 +332,17 @@ void Backend::exportSelected(const QUrl& dir) {
       for (auto& r : rep.records) {
         if (r.ok) { ++ok; if (r.validation != "complete") ++notComplete; }
         else { ++failed; errs << q(r.error); }
+        if (store_ && !sessionId_.isEmpty()) store_->recordExport(s8(sessionId_), s8(folder), r);
       }
       QVariantMap res{{"ok", rep.ok}, {"error", q(rep.error)}, {"written", ok}, {"failed", failed}, {"notComplete", notComplete},
                       {"manifest", q(rep.manifestPath)}, {"folder", folder}, {"errors", errs}};
       if (!rep.ok) setError(q(rep.error));
+      auditEvent(rx::Origin::System, rep.ok ? "export.completed" : "export.refused", folder, rep.ok ? "ok" : "denied",
+                 rep.ok ? tr("%1 written, %2 not complete, %3 failed; manifest %4").arg(ok).arg(notComplete).arg(failed).arg(q(rep.manifestPath)) : q(rep.error));
       setStatus(rep.ok ? tr("Recovered %1 file(s). %2 not complete, %3 failed.").arg(ok).arg(notComplete).arg(failed) : tr("Recovery refused: %1").arg(q(rep.error)));
       setPhase(tr("Done"), 1.0);
       emit exportFinished(res);
+      emit sessionChanged();
     }, Qt::QueuedConnection);
   });
 }
@@ -305,6 +376,8 @@ void Backend::startAcquisition(const QUrl& imageFile) {
     }, Qt::QueuedConnection);
   };
   cancel_ = false;
+  auditEvent(rx::Origin::User, "acquisition.started", srcPath_, "ok",
+             tr("image=%1; block=%2 KiB; retries=%3; healthyFirst=%4; stopAfter=%5").arg(path).arg(blockKiB_).arg(retries_).arg(healthyFirst_).arg(maxConsec_));
   acqRunning_ = true; acqProgress_ = 0; acqStatus_ = tr("Running"); acqHash_.clear(); acqMessages_.clear(); acqImage_ = path;
   setError({});
   emit acqChanged();
@@ -314,6 +387,16 @@ void Backend::startAcquisition(const QUrl& imageFile) {
     auto rep = rx::acquire(o);
     QMetaObject::invokeMethod(this, [this, rep]() {
       lastAcq_ = rep;
+      if (store_ && !sessionId_.isEmpty()) {
+        const QString settings = tr("block %1 KiB, retries %2, healthy-first %3, stop-after %4").arg(blockKiB_).arg(retries_).arg(healthyFirst_).arg(maxConsec_);
+        store_->recordAcquisition(s8(sessionId_), rep, s8(acqImage_), s8(acqImage_ + ".rxmap"), s8(settings));
+        store_->setStatus(s8(sessionId_), rep.status == rx::AcqStatus::Complete ? "completed" : rep.status == rx::AcqStatus::CompleteWithErrors ? "completed_with_errors"
+                                                                                 : rep.status == rx::AcqStatus::Cancelled ? "cancelled" : rep.status == rx::AcqStatus::Interrupted ? "interrupted" : "failed");
+        auditEvent(rx::Origin::System, "acquisition.finished", acqImage_, rep.status == rx::AcqStatus::Failed ? "error" : "ok",
+                   tr("status=%1; acquired=%2 B; unreadable=%3 B; retries=%4; sha256=%5").arg(q(rx::toString(rep.status))).arg(rep.bytesAcquired).arg(rep.bytesUnreadable)
+                       .arg(rep.totalRetries).arg(q(rep.imageSha256)));
+        refreshSessions();
+      }
       acqRunning_ = false;
       setBusy(false);
       acqStatus_ = q(rx::toString(rep.status));
@@ -458,4 +541,168 @@ QVariantList Backend::supportMatrix() const {
 
 void Backend::openFolder(const QString& path) const {
   QDesktopServices::openUrl(QUrl::fromLocalFile(QFileInfo(path).isDir() ? path : QFileInfo(path).absolutePath()));
+}
+
+
+// =====================================================================================
+// Sessions, forensic mode, audit trail and reports
+// =====================================================================================
+QString Backend::actor(rx::Origin o) const {
+  if (o == rx::Origin::User) return operator_.isEmpty() ? QStringLiteral("user") : operator_;
+  return QStringLiteral("system");
+}
+
+void Backend::auditEvent(rx::Origin origin, const QString& action, const QString& object, const QString& result, const QString& details) {
+  if (!store_ || sessionId_.isEmpty()) return;
+  store_->audit(s8(sessionId_), s8(actor(origin)), origin, s8(action), s8(object), s8(result), s8(details));
+  if (viewId_ == sessionId_) loadView(sessionId_);
+}
+
+void Backend::beginSession() {
+  if (!store_ || !src_) return;
+  const auto m = mode_ == QLatin1String("forensic") ? rx::SessionMode::Forensic : rx::SessionMode::Recovery;
+  sessionId_ = q(store_->createSession(m, s8(srcName_), s8(operator_), s8(caseId_), s8(evidenceId_)));
+  if (sessionId_.isEmpty()) return;
+  store_->setSource(s8(sessionId_), src_->identity(), src_->size());
+  auditEvent(rx::Origin::System, "source.opened", srcPath_, "ok",
+             tr("%1; %2; %3 sector(s) of %4 B").arg(srcKind_, humanSize(src_->size())).arg(src_->size() / std::max<std::uint32_t>(1, src_->sectorSize())).arg(src_->sectorSize()));
+  viewId_ = sessionId_;
+  refreshSessions();
+  loadView(sessionId_);
+}
+
+bool Backend::setMode(const QString& m, const QString& op, const QString& caseId, const QString& evidenceId) {
+  const bool forensic = m == QLatin1String("forensic");
+  if (forensic && (op.trimmed().isEmpty() || caseId.trimmed().isEmpty())) {
+    setError(tr("Forensic Mode needs the examiner name and a case identifier so every action can be attributed."));
+    return false;
+  }
+  const QString before = mode_;
+  mode_ = forensic ? QStringLiteral("forensic") : QStringLiteral("recovery");
+  operator_ = op.trimmed(); caseId_ = caseId.trimmed(); evidenceId_ = evidenceId.trimmed();
+  if (!forensic) { operator_.clear(); caseId_.clear(); evidenceId_.clear(); }
+  setError({});
+  if (store_ && !sessionId_.isEmpty() && before != mode_) auditEvent(rx::Origin::User, "mode.changed", before + " -> " + mode_);
+  // a session's mode never changes after creation: continue the work in a new session of the new mode
+  if (src_ && before != mode_) beginSession();
+  emit modeChanged(); emit sessionChanged();
+  return true;
+}
+
+void Backend::refreshSessions() { if (store_) sessions_.setSessions(store_->sessions()); }
+
+void Backend::loadView(const QString& id) {
+  viewId_ = id;
+  if (!store_) return;
+  auto info = store_->session(s8(id));
+  QVariantMap m;
+  if (info) {
+    m = {{"id", q(info->id)}, {"title", q(info->title)}, {"mode", q(rx::toString(info->mode))}, {"status", q(info->status)}, {"created", q(info->createdAt)},
+         {"updated", q(info->updatedAt)}, {"operatorName", q(info->operatorName)}, {"caseId", q(info->caseId)}, {"evidenceId", q(info->evidenceId)},
+         {"notes", q(info->notes)}, {"source", q(info->sourceIdentity)}, {"sourceSize", humanSize(info->sourceSize)}, {"sourceSha256", q(info->sourceSha256)},
+         {"locked", info->retentionLock}, {"engine", q(info->engineVersion)},
+         {"findings", int(store_->loadFindings(s8(id)).size())}, {"exports", int(store_->exports(s8(id)).size())},
+         {"acquisitions", int(store_->acquisitions(s8(id)).size())}, {"jobs", int(store_->jobs(s8(id)).size())}};
+  }
+  viewInfo_ = m;
+  audit_.setEvents(store_->auditTrail(s8(id)));
+  auditBrokenAt_ = store_->verifyAuditChain(s8(id));
+  emit sessionChanged();
+}
+
+void Backend::selectSession(const QString& id) { loadView(id); }
+
+bool Backend::restoreSession(const QString& id) {
+  if (!store_) return false;
+  auto info = store_->session(s8(id));
+  if (!info) { setError(tr("That session no longer exists.")); return false; }
+  if (busy_) return false;
+  sessionId_ = id; viewId_ = id;
+  auto fs = store_->loadFindings(s8(id));
+  summary_ = summarize(fs);
+  scanDone_ = !fs.empty() || info->status != "open";
+  scanWarnings_.clear();
+  findings_.setFindings(std::move(fs));
+  // Reattach the original source when it is a file that still exists. Raw devices are never reopened automatically.
+  restored_ = true;
+  QFileInfo fi(q(info->sourceIdentity));
+  if (!info->sourceIdentity.empty() && fi.isFile()) {
+    std::string err;
+    if (auto s = rx::FileSource::open(info->sourceIdentity, &err)) {
+      setSource(s, fi.fileName(), q(info->sourceIdentity), tr("disk image"), {}, /*newSession=*/false);
+      scanDone_ = true;
+      findings_.setFindings(store_->loadFindings(s8(id)));
+      summary_ = summarize(findings_.all());
+      restored_ = false;
+    }
+  }
+  auditEvent(rx::Origin::User, "session.reopened", id, "ok", restored_ ? tr("opened for review without the original source") : tr("source reattached"));
+  setStatus(tr("Session %1 restored: %2 item(s).").arg(id).arg(totalCount()));
+  loadView(id);
+  emit sourceChanged(); emit summaryChanged(); emit selectionChanged(); emit sessionChanged();
+  return true;
+}
+
+bool Backend::addNote(const QString& text) {
+  const QString id = viewId_.isEmpty() ? sessionId_ : viewId_;
+  if (!store_ || id.isEmpty() || text.trimmed().isEmpty()) return false;
+  bool ok = store_->addNote(s8(id), s8(text.trimmed()), s8(operator_.isEmpty() ? QStringLiteral("user") : operator_));
+  loadView(id);
+  return ok;
+}
+
+bool Backend::setRetentionLock(bool locked) {
+  const QString id = viewId_.isEmpty() ? sessionId_ : viewId_;
+  if (!store_ || id.isEmpty()) return false;
+  bool ok = store_->setRetentionLock(s8(id), locked, s8(operator_.isEmpty() ? QStringLiteral("user") : operator_));
+  refreshSessions(); loadView(id);
+  return ok;
+}
+
+QString Backend::deleteSession(const QString& id) {
+  if (!store_) return tr("Session history is unavailable.");
+  std::string err;
+  if (!store_->deleteSession(s8(id), &err)) return q(err);
+  if (sessionId_ == id) sessionId_.clear();
+  if (viewId_ == id) { viewId_.clear(); viewInfo_.clear(); audit_.setEvents({}); auditBrokenAt_ = 0; }
+  refreshSessions();
+  emit sessionChanged();
+  return {};
+}
+
+QVariantMap Backend::reportPreview() {
+  const QString id = viewId_.isEmpty() ? sessionId_ : viewId_;
+  QVariantMap m;
+  if (!store_ || id.isEmpty()) return m;
+  auto d = rx::collectReport(*store_, s8(id));
+  if (!d) return m;
+  return {{"id", id}, {"mode", q(rx::toString(d->session.mode))}, {"status", q(d->session.status)}, {"findings", int(d->findings.size())},
+          {"exports", int(d->exports.size())}, {"acquisitions", int(d->acquisitions.size())}, {"jobs", int(d->jobs.size())},
+          {"auditEvents", int(d->audit.size())}, {"chainIntact", d->auditBrokenAt == 0}, {"operatorName", q(d->session.operatorName)}, {"caseId", q(d->session.caseId)}};
+}
+
+QVariantMap Backend::exportReport(const QString& format, const QUrl& file) {
+  const QString id = viewId_.isEmpty() ? sessionId_ : viewId_;
+  QVariantMap res{{"ok", false}};
+  if (!store_ || id.isEmpty()) { res["error"] = tr("There is no session to report on yet."); return res; }
+  auto d = rx::collectReport(*store_, s8(id));
+  if (!d) { res["error"] = tr("That session no longer exists."); return res; }
+  std::string bytes;
+  const QString f = format.toLower();
+  if (f == QLatin1String("pdf")) bytes = rx::reportToPdf(*d);
+  else if (f == QLatin1String("json")) bytes = rx::reportToJson(*d);
+  else if (f == QLatin1String("csv")) bytes = rx::findingsToCsv(d->findings);
+  else { res["error"] = tr("Unknown report format."); return res; }
+  const QString path = localPath(file);
+  std::string err;
+  if (!rx::writeFileExclusive(s8(path), bytes, &err)) { res["error"] = q(err); setError(q(err)); return res; }
+  const auto hash = rx::Sha256::hashHex(rx::ByteSpan(reinterpret_cast<const std::uint8_t*>(bytes.data()), bytes.size()));
+  const QString prev = sessionId_;
+  sessionId_ = id;            // the event belongs to the session being reported on
+  auditEvent(rx::Origin::System, "report.generated", path, "ok", tr("format=%1; %2 bytes; sha256=%3").arg(f).arg(bytes.size()).arg(q(hash)));
+  sessionId_ = prev;
+  res = {{"ok", true}, {"path", path}, {"bytes", qulonglong(bytes.size())}, {"sha256", q(hash)}, {"format", f}};
+  setStatus(tr("Report saved: %1").arg(path));
+  loadView(id);
+  return res;
 }

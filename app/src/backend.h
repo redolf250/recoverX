@@ -1,7 +1,9 @@
 #pragma once
 #include "models.h"
 #include "recoverx/acquisition.hpp"
+#include "recoverx/report.hpp"
 #include "recoverx/scan.hpp"
+#include "recoverx/session.hpp"
 #include <QFuture>
 #include <QObject>
 #include <QSettings>
@@ -53,6 +55,21 @@ class Backend : public QObject {
   Q_PROPERTY(QStringList acqMessages READ acqMessages NOTIFY acqChanged)
   Q_PROPERTY(int acqRetriesUsed READ acqRetriesUsed NOTIFY acqChanged)
   Q_PROPERTY(QString hexRegionName READ hexRegionName NOTIFY hexRegionChanged)
+  // sessions / forensic workflow
+  Q_PROPERTY(QString mode READ mode NOTIFY modeChanged)
+  Q_PROPERTY(QString operatorName READ operatorName NOTIFY modeChanged)
+  Q_PROPERTY(QString caseId READ caseId NOTIFY modeChanged)
+  Q_PROPERTY(QString evidenceId READ evidenceId NOTIFY modeChanged)
+  Q_PROPERTY(QString sessionId READ sessionId NOTIFY sessionChanged)
+  Q_PROPERTY(QString viewId READ viewId NOTIFY sessionChanged)
+  Q_PROPERTY(bool restored READ restored NOTIFY sessionChanged)
+  Q_PROPERTY(QObject* sessions READ sessions CONSTANT)
+  Q_PROPERTY(QObject* audit READ audit CONSTANT)
+  Q_PROPERTY(QVariantMap sessionInfo READ sessionInfo NOTIFY sessionChanged)
+  Q_PROPERTY(bool auditIntact READ auditIntact NOTIFY sessionChanged)
+  Q_PROPERTY(qulonglong auditBrokenAt READ auditBrokenAt NOTIFY sessionChanged)
+  Q_PROPERTY(QString dbPath READ dbPath CONSTANT)
+  Q_PROPERTY(bool storeOk READ storeOk CONSTANT)
  public:
   explicit Backend(QObject* parent = nullptr);
   ~Backend() override;
@@ -105,6 +122,20 @@ class Backend : public QObject {
   QStringList acqMessages() const { return acqMessages_; }
   int acqRetriesUsed() const { return acqRetriesUsed_; }
   QString hexRegionName() const { return hexRegionName_; }
+  QString mode() const { return mode_; }
+  QString operatorName() const { return operator_; }
+  QString caseId() const { return caseId_; }
+  QString evidenceId() const { return evidenceId_; }
+  QString sessionId() const { return sessionId_; }
+  QString viewId() const { return viewId_; }
+  bool restored() const { return restored_; }
+  QObject* sessions() { return &sessions_; }
+  QObject* audit() { return &audit_; }
+  QVariantMap sessionInfo() const { return viewInfo_; }
+  bool auditIntact() const { return auditBrokenAt_ == 0; }
+  qulonglong auditBrokenAt() const { return auditBrokenAt_; }
+  QString dbPath() const { return dbPath_; }
+  bool storeOk() const { return bool(store_); }
 
   // ---- sources ----
   Q_INVOKABLE void refreshDevices();
@@ -137,6 +168,16 @@ class Backend : public QObject {
   Q_INVOKABLE QVariantList supportMatrix() const;
   Q_INVOKABLE void openFolder(const QString& path) const;
   Q_INVOKABLE void clearError() { setError({}); }
+  // ---- sessions / forensic workflow ----
+  Q_INVOKABLE bool setMode(const QString& mode, const QString& operatorName, const QString& caseId, const QString& evidenceId);
+  Q_INVOKABLE void refreshSessions();
+  Q_INVOKABLE void selectSession(const QString& id);
+  Q_INVOKABLE bool restoreSession(const QString& id);
+  Q_INVOKABLE bool addNote(const QString& text);
+  Q_INVOKABLE bool setRetentionLock(bool locked);
+  Q_INVOKABLE QString deleteSession(const QString& id);      // "" on success, otherwise the reason it was refused
+  Q_INVOKABLE QVariantMap exportReport(const QString& format, const QUrl& file);
+  Q_INVOKABLE QVariantMap reportPreview();
 
  signals:
   void busyChanged();
@@ -150,6 +191,8 @@ class Backend : public QObject {
   void settingsChanged();
   void acqChanged();
   void hexRegionChanged();
+  void modeChanged();
+  void sessionChanged();
   void scanFinished();
   void exportFinished(const QVariantMap& result);
   void acquisitionFinished();
@@ -159,8 +202,13 @@ class Backend : public QObject {
   void setPhase(const QString& p, double f);
   void setStatus(const QString& s);
   void setError(const QString& e);
-  void setSource(rx::SourcePtr s, const QString& name, const QString& path, const QString& kind, const QStringList& warnings);
-  void finishScan(rx::ScanResult r);
+  void setSource(rx::SourcePtr s, const QString& name, const QString& path, const QString& kind, const QStringList& warnings, bool newSession = true);
+  void finishScan(rx::ScanResult r, const QString& hashBefore, const QString& hashAfter, bool integrityChecked);
+  void beginSession();
+  void auditEvent(rx::Origin origin, const QString& action, const QString& object = {}, const QString& result = "ok", const QString& details = {});
+  QString actor(rx::Origin o) const;
+  QVariantMap summarize(const std::vector<rx::Finding>& f) const;
+  void loadView(const QString& id);
   void saveSettings() const;
   void loadSettings();
 
@@ -190,4 +238,13 @@ class Backend : public QObject {
   QString acqAcquired_, acqUnreadable_, acqSpeed_, acqStatus_, acqHash_, acqImage_;
   int acqRetriesUsed_ = 0;
   rx::AcquireReport lastAcq_;
+  // sessions
+  std::unique_ptr<rx::SessionStore> store_;
+  SessionModel sessions_;
+  AuditModel audit_;
+  QString dbPath_, mode_ = QStringLiteral("recovery"), operator_, caseId_, evidenceId_, sessionId_, viewId_;
+  QVariantMap viewInfo_;
+  quint64 auditBrokenAt_ = 0;
+  bool restored_ = false;
+  std::int64_t jobId_ = 0;
 };
