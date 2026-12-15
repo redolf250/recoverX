@@ -53,6 +53,17 @@ constexpr std::size_t kLuks1HeaderSize = 592;
 constexpr std::uint32_t kSlotActive = 0x00AC71F3u;
 constexpr std::uint32_t kDiskSector = 512;   // LUKS1 always uses 512-byte sectors for XTS tweaks, regardless of device geometry
 
+// Security hardening (NFR-REL-001, SRS 9.2 "maliciously crafted ... metadata" -> "resource limits"):
+// `stripes` and the two iteration counts come straight from an untrusted on-disk header and are
+// otherwise unbounded 32-bit values. Without a cap, a crafted or corrupted container could force an
+// allocation of tens of gigabytes (stripes * keyBytes) or a PBKDF2 call that never finishes in
+// practice, turning "examine this image" into an out-of-memory or hang. Real LUKS1 containers use
+// small values (stripes is conventionally 4000; iteration counts are calibrated to ~1 second of
+// CPU time), so these caps are generous relative to any real volume and only reject the pathological
+// case.
+constexpr std::uint32_t kMaxStripes = 1u << 16;          // material <= 65536 * 128 = 8 MiB
+constexpr std::uint32_t kMaxPbkdf2Iterations = 50'000'000u;
+
 bool parseLuks1(const Bytes& h, Luks1Header& out, std::string* err) {
   if (h.size() < kLuks1HeaderSize) { if (err) *err = "header too short for LUKS1"; return false; }
   static const std::uint8_t magic[6] = {'L', 'U', 'K', 'S', 0xBA, 0xBE};
@@ -294,10 +305,14 @@ UnlockResult unlockLuks1(SourcePtr src, std::string& password) {
   if (!(lh.cipherName == "aes" && lh.cipherMode == "xts-plain64" && (lh.keyBytes == 32 || lh.keyBytes == 64)))
     return fail("unsupported cipher '" + res.cipher + "' (only aes-xts-plain64 with a 256- or 512-bit key is implemented)");
   if (password.empty()) return fail("no password supplied");
+  if (lh.mkDigestIterations == 0 || lh.mkDigestIterations > kMaxPbkdf2Iterations)
+    return fail("the master-key digest iteration count in the header is implausible (corrupt or hostile container)");
 
   for (std::size_t i = 0; i < lh.slots.size(); ++i) {
     const auto& slot = lh.slots[i];
     if (!slot.active) continue;
+    if (slot.iterations == 0 || slot.iterations > kMaxPbkdf2Iterations) continue;   // implausible: refuse, don't hang
+    if (slot.stripes == 0 || slot.stripes > kMaxStripes) continue;                 // implausible: refuse, don't over-allocate
     Bytes derived(lh.keyBytes);
     if (!pbkdf2(password, ByteSpan(slot.salt.data(), slot.salt.size()), slot.iterations, lh.hashSpec, derived)) continue;
     std::uint64_t matBytes = std::uint64_t(slot.stripes) * lh.keyBytes;

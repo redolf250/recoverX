@@ -1,5 +1,6 @@
 #include "recoverx/session.hpp"
 #include "recoverx/sha256.hpp"
+#include "recoverx/version.hpp"
 #include <algorithm>
 #include <random>
 #include <sqlite3.h>
@@ -15,7 +16,7 @@ const char* toString(Origin o) noexcept {
 
 namespace {
 
-constexpr const char* kEngineVersion = "0.6.0";
+constexpr const char* kEngineVersion = kVersion;
 const char* kZeroHash = "0000000000000000000000000000000000000000000000000000000000000000";
 
 class Stmt {

@@ -4,6 +4,7 @@
 #include "recoverx/report.hpp"
 #include "recoverx/scan.hpp"
 #include "recoverx/session.hpp"
+#include "recoverx/version.hpp"
 #include <QFuture>
 #include <QObject>
 #include <QSettings>
@@ -104,7 +105,7 @@ class Backend : public QObject {
   void setBlockSizeKiB(int v);
   int maxConsecutive() const { return maxConsec_; }
   void setMaxConsecutive(int v);
-  QString engineVersion() const { return QStringLiteral("0.5.0"); }
+  QString engineVersion() const { return QString::fromLatin1(rx::kVersion); }
   QString signaturePack() const { return QString::fromStdString(rx::signaturePackVersion()); }
   QObject* devices() { return &devices_; }
   QObject* partitions() { return &partitions_; }

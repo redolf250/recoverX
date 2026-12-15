@@ -155,6 +155,72 @@ TEST(Luks1Unlock, PasswordNeverAppearsInIdentityOrErrorStrings) {
   EXPECT_EQ(ok.plaintext->identity().find("do-not-leak-me"), std::string::npos);
 }
 
+// Security hardening (NFR-REL-001, SRS 9.2 "resource limits"): `stripes` and the iteration counts
+// are untrusted 32-bit header fields. A pathological value must be refused quickly, never trigger
+// a multi-gigabyte allocation or an effectively-infinite PBKDF2 call. These tests pass only because
+// the cap exists; without it, `kMaxStripes`'s test would try to allocate ~512 GiB and this one would
+// run PBKDF2-SHA1 for 0xFFFFFFFF iterations (i.e. hang) - either way this test would never finish,
+// which is exactly the failure mode being guarded against.
+TEST(Luks1Unlock, ImplausibleStripeCountIsRejectedNotAllocated) {
+  auto img = buildLuks1("pw", rxt::pattern(2048, 8));
+  luks_detail::beU32(img, 208 + 44, 0xFFFFFFFFu);   // slot 0 stripe count, corrupted to ~4 billion
+  std::string pw = "pw";
+  auto r = unlockLuks1(mem(img), pw);
+  EXPECT_FALSE(r.ok);
+  EXPECT_FALSE(r.plaintext);
+}
+TEST(Luks1Unlock, ImplausibleIterationCountIsRejectedNotHung) {
+  auto img = buildLuks1("pw", rxt::pattern(2048, 9));
+  luks_detail::beU32(img, 164, 0xFFFFFFFFu);        // master-key digest iteration count, corrupted
+  std::string pw = "pw";
+  auto r = unlockLuks1(mem(img), pw);
+  EXPECT_FALSE(r.ok);
+  EXPECT_NE(r.error.find("implausible"), std::string::npos);
+}
+TEST(Luks1Unlock, ImplausibleSlotIterationCountIsRejected) {
+  auto img = buildLuks1("pw", rxt::pattern(2048, 10));
+  luks_detail::beU32(img, 208 + 4, 0xFFFFFFFFu);    // slot 0 iteration count, corrupted
+  std::string pw = "pw";
+  auto r = unlockLuks1(mem(img), pw);
+  EXPECT_FALSE(r.ok);
+}
+
+// NFR-REL-001: malformed/hostile input must never crash, hang, or over-allocate, whatever password
+// is supplied. Mirrors the mutation-fuzz tests already used for MBR/GPT and FAT32 (Partition.
+// MutationFuzzNeverCrashes, Fat32.MutationFuzzNeverCrashesOrReadsOutOfBounds).
+TEST(Luks1Unlock, MutationFuzzNeverCrashesOrHangs) {
+  auto base = buildLuks1("fuzz-password", rxt::pattern(8192, 77));
+  std::uint32_t x = 2026;
+  for (int iter = 0; iter < 400; ++iter) {
+    Bytes img = base;
+    for (int k = 0; k < 10; ++k) {
+      x = x * 1664525u + 1013904223u;
+      std::size_t pos = (x >> 8) % img.size();
+      img[pos] = std::uint8_t(x >> 3);
+    }
+    auto id = identifyEncryption(*mem(img));   // must never crash regardless of mutation
+    (void)id;
+    std::string pw = "fuzz-password";
+    auto r = unlockLuks1(mem(img), pw);        // must never crash, hang, or allocate unreasonably
+    if (r.ok) {
+      ASSERT_TRUE(r.plaintext);
+      Bytes probe(16);
+      r.plaintext->read(0, probe);              // must not read out of bounds either
+    }
+  }
+}
+TEST(Luks1Unlock, TruncatedHeaderAtEveryLengthNeverCrashes) {
+  auto full = buildLuks1("pw", rxt::pattern(1024, 3));
+  for (std::size_t len = 0; len <= 600; len += 7) {
+    Bytes truncated(full.begin(), full.begin() + static_cast<std::ptrdiff_t>(len));
+    auto id = identifyEncryption(*mem(truncated));
+    (void)id;
+    std::string pw = "pw";
+    auto r = unlockLuks1(mem(truncated), pw);
+    EXPECT_FALSE(r.ok);
+  }
+}
+
 TEST(Crypto, BackendAvailability) {
   // this test build links OpenSSL; assert the module agrees (keeps the #ifdef branches honest)
   EXPECT_TRUE(cryptoBackendAvailable());

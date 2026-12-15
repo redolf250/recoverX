@@ -56,8 +56,8 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | FR-EXP-007 partial/unvalidated visible | P0 | ✅ | Export.UnreadableBytesAreFlaggedPartialNotSilentlyValid ; Export.DeletedFatFileRecoveredByteForByte |
 | End-to-end recover (CLI) | — | ✅ | EndToEnd.* |
 | NFR-REL-001 (FAT32/carver parsers) | P0 | ✅ | Fat32.MutationFuzz* ; Carver.MalformedInputNeverCrashes |
-| FR-SES-*, FR-REP-* | | ⏳ | M6 |
-| FR-FRG-*, FR-ENC-* | P2 | ⏳ | M7 |
+| FR-SES-*, FR-REP-* | | ✅ | see "M6 - Sessions, forensic workflow, reports" below |
+| FR-FRG-*, FR-ENC-* | P2 | ✅ | see "M7 - Fragment reconstruction" and "M7b - Encrypted-volume examination" below |
 
 ## M5 - Qt 6 / QML application (headless-verified)
 | Requirement | Pri | Status | Test(s) |
@@ -65,7 +65,7 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | NFR-PER-001 UI stays responsive (work off the UI thread) | P0 | ✅ | all scans/exports/imaging run via QtConcurrent; BackendTests::scanFindsDeletedAndCarvedFiles asserts `busy` while the event loop runs |
 | SRS 7.4 UI invokes services, never device APIs | P0 | ✅ | QML only talks to `Backend`; code review of app/qml |
 | SRS 11.2 screens: Overview, Devices, New Recovery, Acquisition, Scan Results, Hex Viewer, Settings | — | ✅ | ui_smoke_* (10 renders, no QML errors, non-blank) |
-| SRS 11.2 Investigations, Reports | — | ⏳ | M6 |
+| SRS 11.2 Investigations, Reports | — | ✅ | ui_smoke_investigations ; ui_smoke_reports (see "M6" below) |
 | SRS 11.1 dark default + optional light theme | — | ✅ | ui_smoke_results_light ; BackendTests::settingsAreClampedAndPersisted |
 | SRS 11.3 risky actions state read/write and device | P0 | ✅ | New Recovery review step ("Reads from / Writes to"); export dialog |
 | SRS 11.3 colour never the only signal | — | ✅ | chips carry text + glyph (✓ ! ? ●●●) |
@@ -117,3 +117,19 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 Explicitly out of scope here (see docs/SRS_ERRATA.md E-7): LUKS2 (Argon2id/JSON), BitLocker and VeraCrypt/TrueCrypt unlock,
 any ciphersuite other than aes-xts-plain64, and any form of password cracking/brute force. Detection for all of these works
 without a credential; unlock is refused with a clear, specific reason rather than attempted or approximated.
+
+## M8 - Hardening and release
+| Requirement | Pri | Status | Test(s) |
+|---|---|---|---|
+| NFR-REL-001 resource limits on untrusted header fields | P0 | ✅ | Luks1Unlock.ImplausibleStripeCountIsRejectedNotAllocated ; ...ImplausibleIterationCountIsRejectedNotHung ; ...ImplausibleSlotIterationCountIsRejected (see docs/SECURITY_REVIEW.md for the finding this fixed) |
+| NFR-REL-001 malformed input (LUKS1 parser) | P0 | ✅ | Luks1Unlock.MutationFuzzNeverCrashesOrHangs ; Luks1Unlock.TruncatedHeaderAtEveryLengthNeverCrashes |
+| SRS §9.2 security review against the threat table | P0 | ✅ | docs/SECURITY_REVIEW.md |
+| Build hardening (stack protector, ASLR, DEP, fortify) | — | ✅ | verified against built artifacts (`nm`/`objdump`), not just compiler flags - see docs/SECURITY_REVIEW.md |
+| SRS §4.5 third-party notices | P0 | ✅ | THIRD_PARTY_NOTICES.md |
+| Single source of truth for the version string | — | ✅ | core/include/recoverx/version.hpp.in; fixed a real drift bug (three different version strings found across the codebase before this) |
+| SRS §13.4 release acceptance criteria | — | ✅ (9/10, 1 waived) | docs/RELEASE_CHECKLIST.md |
+| Packaging: ZIP and NSIS installer, run standalone | — | ✅ | packaging_smoke ctest; installs to an isolated prefix and runs both executables with a clean PATH - see docs/RELEASE_CHECKLIST.md "Packaging" for the 3 real bugs this caught |
+| Linux build/test | P0 | ⏳ (waived) | not available in this environment; see docs/RELEASE_CHECKLIST.md criterion 10 and docs/SRS_ERRATA.md E-3 |
+| Project license for RecoverX's own source | — | ⏳ (owner decision) | no LICENSE file exists; not a decision this build makes on the project owner's behalf |
+
+175/175 tests passing at the end of M8.

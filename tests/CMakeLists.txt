@@ -7,7 +7,9 @@ target_link_libraries(rx_tests PRIVATE recoverx_core GTest::gtest_main)
 if(TARGET SQLite3::SQLite3)
   target_link_libraries(rx_tests PRIVATE SQLite3::SQLite3)
 endif()
-gtest_discover_tests(rx_tests DISCOVERY_MODE PRE_TEST)
+# A generous but finite per-test timeout: defense in depth against a hang (e.g. an unbounded
+# loop/allocation reached through a malformed-input code path) turning into a CI that never finishes.
+gtest_discover_tests(rx_tests DISCOVERY_MODE PRE_TEST PROPERTIES TIMEOUT 300)
 if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   target_compile_options(rx_tests PRIVATE -Wno-conversion)   # fixture builders do byte packing
 endif()
