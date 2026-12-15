@@ -39,3 +39,24 @@ Identification is validated against synthetic boot-structure fixtures; real-worl
 JPEG, PNG, PDF, ZIP (+ docx/xlsx/pptx/jar/apk classification), MP4. Known limits: a truncated MP4/PDF followed by unrelated data may be
 indistinguishable from a complete file (reported with Medium/Low confidence and a rationale); headers are tested at sector-aligned
 offsets by default (`alignment` = 1 for byte-granular scans); ZIP64 and encrypted/streamed ZIPs without a central directory are Partial.
+
+## E-7 Encrypted-volume support matrix (FR-ENC-001..003) - state at M7b
+RecoverX never bypasses encryption (SRS 2.3). "Forensics for encrypted drives" here means: detect the encryption, then
+unlock only with a credential the examiner already holds, exposing the plaintext as an ordinary read-only source.
+
+| Container | Detection (no credential) | Unlock |
+|---|---|---|
+| LUKS1, cipher aes-xts-plain64 (256- or 512-bit key) | yes | **implemented**: PBKDF2 (per the volume's configured hash) + AES-XTS (OpenSSL) + the LUKS1 anti-forensic splitter (AF-merge, SHA-1), verified against the volume's own master-key digest before any plaintext is exposed |
+| LUKS1, any other cipher/mode | yes, with the cipher named | refused outright, not approximated |
+| LUKS2 (Argon2id KDF, JSON metadata) | yes (magic + version) | not implemented in this release |
+| BitLocker (`-FVE-FS-` signature) | yes | not implemented; the documented path is to unlock with the operating system's own mechanism (recovery key/password) and then open the resulting plaintext volume as an ordinary source (SRS 2.3's "approved platform unlock") |
+| VeraCrypt / TrueCrypt (no plaintext header) | heuristic only (uniform high entropy + no recognised filesystem), reported as a possibility, never a claim | not implemented |
+
+Explicitly **not** built, and not planned as a "bypass": brute-force or dictionary password cracking, exploitation of a
+specific product's implementation flaws, or any other means of recovering data without a credential the examiner holds.
+Those are legitimate but distinct capabilities (closer to credential-recovery / vulnerability research than to a
+`IBlockSource` adapter) that would need their own authorization-and-scope discussion before being added.
+
+Secrets handling: the password is held only for the duration of `unlockLuks1()`, is wiped from the caller's buffer
+(zeroed, cleared, capacity released) on every return path including failure, and never appears in error text, the
+decrypted source's `identity()`, logs, the session database, or reports (FR-ENC-002).

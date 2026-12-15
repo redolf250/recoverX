@@ -103,3 +103,17 @@ Status: ✅ passing test · ⏳ not yet implemented · ➖ not applicable / waiv
 | FR-FRG-006 output-to-source provenance map | P1 | ✅ | Reconstruct.JoinsTwoFragmentPngAndVerifiesWithChunkCrcs (exact extents) |
 | SRS 13.5 evaluation vs transparent baseline | — | ✅ | Reconstruct.EvaluationAgainstContiguousCarvingBaseline (0 % -> 100 %, 0 false candidates, synthetic corpus) |
 | FR-FRG-002 configurable feature scoring | P2 | partial | gap-size ordering only; no content-statistics features (not needed where CRCs verify) |
+
+## M7b - Encrypted-volume examination (credential-based unlock only; never bypasses encryption)
+| Requirement | Pri | Status | Test(s) |
+|---|---|---|---|
+| FR-ENC-001 unlock only with a valid user-supplied credential | P2 | ✅ (LUKS1) | Luks1Unlock.CorrectPasswordUnlocksAndDecryptsExactly ; Luks1Unlock.WrongPasswordFailsClosedWithNoPartialDisclosure ; Luks1Unlock.EmptyPasswordIsRejectedWithoutAttempting |
+| FR-ENC-001 encrypted volumes detected without a credential | P2 | ✅ | EncryptionDetect.Luks1HeaderIsIdentifiedWithoutAPassword ; ...BitLockerSignatureIsRecognised... ; ...HighEntropyDataIsFlaggedOnlyAsAPossibility... |
+| FR-ENC-002 password never stored/logged in plaintext | P2 | ✅ | Luks1Unlock.PasswordNeverAppearsInIdentityOrErrorStrings ; wipe() zeroes the caller's buffer on every return path |
+| FR-ENC-003 (no repair capability exists here; N/A) | P2 | — | unlock produces a new read-only decrypted source; never writes to the original container (DecryptingSource::readOnly()==true; CLI test confirms the LUKS container is byte-identical after unlock) |
+| Partition/filesystem identification surfaces encryption | — | ✅ | Partition.UnknownPartitionIsFlaggedWhenItIsActuallyEncrypted ; Partition.OrdinaryUnknownPartitionGetsNoEncryptionWarning |
+| CLI: detect and unlock | — | ✅ | EndToEnd.CliDetectsUnlocksAndScansAnEncryptedVolume (detect -> wrong-password refusal -> correct unlock -> scan -> recover, on the real binary) |
+
+Explicitly out of scope here (see docs/SRS_ERRATA.md E-7): LUKS2 (Argon2id/JSON), BitLocker and VeraCrypt/TrueCrypt unlock,
+any ciphersuite other than aes-xts-plain64, and any form of password cracking/brute force. Detection for all of these works
+without a credential; unlock is refused with a clear, specific reason rather than attempted or approximated.

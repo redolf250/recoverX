@@ -42,6 +42,13 @@ inline std::uint32_t le32(const std::uint8_t* p) noexcept {
 }
 inline std::uint64_t le64(const std::uint8_t* p) noexcept { return std::uint64_t(le32(p)) | (std::uint64_t(le32(p + 4)) << 32); }
 
+// big-endian field readers (LUKS and other on-disk formats use network byte order)
+inline std::uint16_t be16(const std::uint8_t* p) noexcept { return std::uint16_t((p[0] << 8) | p[1]); }
+inline std::uint32_t be32(const std::uint8_t* p) noexcept {
+  return (std::uint32_t(p[0]) << 24) | (std::uint32_t(p[1]) << 16) | (std::uint32_t(p[2]) << 8) | std::uint32_t(p[3]);
+}
+inline std::uint64_t be64(const std::uint8_t* p) noexcept { return (std::uint64_t(be32(p)) << 32) | std::uint64_t(be32(p + 4)); }
+
 std::uint32_t crc32(const std::uint8_t* data, std::size_t len, std::uint32_t seed = 0) noexcept;
 
 // ---- checked arithmetic (NFR-REL-003, SRS 9.1 integer-overflow guard) ----

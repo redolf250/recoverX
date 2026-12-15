@@ -1,4 +1,5 @@
 #include "recoverx/partition.hpp"
+#include "recoverx/crypto_volume.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -232,6 +233,16 @@ void annotateFilesystems(SourcePtr src, PartitionScan& scan) {
     auto id = identifyFilesystem(*r);
     p.fs = id.type;
     for (auto& e : id.evidence) p.evidence.push_back(std::string(toString(id.type)) + ": " + e);
+    if (id.type == FsType::Unknown) {
+      // No recognised filesystem: check whether that is because the partition is encrypted,
+      // so examiners see "encrypted (LUKS1)" instead of a bare "unknown" (SRS 2.3/9.3).
+      auto enc = identifyEncryption(*r);
+      if (enc.type != EncryptionType::None) {
+        p.warnings.push_back(std::string("partition appears to be encrypted (") + toString(enc.type) + ")");
+        for (auto& e : enc.evidence) p.warnings.push_back(std::string(toString(enc.type)) + ": " + e);
+        for (auto& n : enc.notes) p.warnings.push_back(n);
+      }
+    }
   }
 }
 
