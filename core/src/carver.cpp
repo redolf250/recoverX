@@ -281,9 +281,22 @@ Cand validateZip(Reader& r, std::uint64_t off, std::uint64_t maxEnd) {
 }
 
 // ================= MP4 / ISO BMFF =================
+// ISO/IEC 14496-12 box types are open-ended by design: any ASCII-printable four-byte code is a
+// legal box type, and a compliant reader must skip over box types it does not specifically handle
+// rather than treat them as the end of the file. Real-world MP4/MOV files routinely carry box
+// types beyond any fixed list an outside tool enumerates (vendor/metadata boxes such as "prft",
+// camera-specific "uuid" payloads, etc.) - a walker that stops at the first type it does not
+// recognise will silently truncate otherwise-valid files right before such a box, which is exactly
+// the earlier bug here: a file could be marked Complete/High confidence while missing real trailing
+// media (additional moof/mdat fragments, etc.) that came after a box type not on the old whitelist.
+bool looksLikeBoxType(const std::uint8_t t[4]) {
+  for (int i = 0; i < 4; ++i)
+    if (t[i] < 0x20 || t[i] > 0x7e) return false;   // box types are always printable ASCII in practice
+  return true;
+}
+
 Cand validateMp4(Reader& r, std::uint64_t off, std::uint64_t maxEnd) {
   Cand c; c.type = "mp4";
-  static const char* known[] = {"ftyp", "moov", "mdat", "free", "skip", "wide", "uuid", "moof", "mfra", "styp", "sidx", "pdin", "meta", "pnot"};
   std::uint64_t pos = off;
   bool moov = false, mdat = false, truncatedBox = false;
   int boxes = 0;
@@ -292,18 +305,17 @@ Cand validateMp4(Reader& r, std::uint64_t off, std::uint64_t maxEnd) {
     std::uint32_t sz = r.be32(pos, ok);
     std::uint8_t t[4];
     if (!ok || !r.read(pos + 4, t, 4)) break;
-    bool isKnown = false;
-    for (auto k : known) if (std::memcmp(t, k, 4) == 0) isKnown = true;
-    if (!isKnown) break;
+    if (!looksLikeBoxType(t)) break;
     if (boxes == 0 && (std::memcmp(t, "ftyp", 4) != 0 || sz < 12 || sz > 1024)) break;
     std::uint64_t size = sz;
     if (sz == 1) { std::uint8_t b[8]; if (!r.read(pos + 8, b, 8)) break; size = 0; for (int i = 0; i < 8; ++i) size = size << 8 | b[i]; if (size < 16) break; }
     else if (sz == 0) { size = maxEnd - pos; }
     if (size < 8) break;
-    if (pos + size > maxEnd) { truncatedBox = true; ++boxes; if (!std::memcmp(t, "moov", 4)) moov = true; if (!std::memcmp(t, "mdat", 4)) mdat = true; pos = maxEnd; break; }
+    auto next = checkedAdd(pos, size);   // a crafted/corrupt 64-bit largesize must not wrap pos around
+    if (!next || *next > maxEnd) { truncatedBox = true; ++boxes; if (!std::memcmp(t, "moov", 4)) moov = true; if (!std::memcmp(t, "mdat", 4)) mdat = true; pos = maxEnd; break; }
     if (!std::memcmp(t, "moov", 4)) moov = true;
     if (!std::memcmp(t, "mdat", 4)) mdat = true;
-    pos += size; ++boxes;
+    pos = *next; ++boxes;
     if (sz == 0) break;
   }
   if (boxes == 0) return c;
