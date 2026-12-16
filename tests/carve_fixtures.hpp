@@ -90,6 +90,17 @@ inline Bytes makeMp4(std::size_t mdatBytes, std::uint32_t seed = 1) {
   box(m, "mdat", pattern(mdatBytes, seed + 1));
   return m;
 }
+// Real phone/camera-recorded MP4s commonly carry top-level box types a carver cannot enumerate in
+// advance (e.g. "prft" producer-reference-time, vendor-specific metadata). A correct carver must
+// skip over them, not treat them as the end of the file - this fixture reproduces that shape:
+// ftyp, moov, an unrecognised box, then a trailing fragment (moof+mdat) that must still be included.
+inline Bytes makeMp4WithUnknownBoxAndTrailingFragment(std::size_t mdatBytes, std::size_t fragBytes, std::uint32_t seed = 1) {
+  Bytes m = makeMp4(mdatBytes, seed);
+  box(m, "prft", pattern(16, seed + 2));          // box type unknown to any fixed carver whitelist
+  box(m, "moof", pattern(64, seed + 3));
+  box(m, "mdat", pattern(fragBytes, seed + 4));    // genuine trailing media that must not be dropped
+  return m;
+}
 
 // Places `files` at sector-aligned offsets in a noise-filled disk image. Returns offsets.
 struct Placed { std::size_t offset; Bytes data; };

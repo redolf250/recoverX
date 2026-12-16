@@ -93,6 +93,41 @@ TEST(Carver, Mp4CutOffAtEndOfSourceIsPartial) {
   EXPECT_EQ(at(r, 0)->size, cut.size());
   EXPECT_FALSE(at(r, 0)->warnings.empty());
 }
+// Regression: an unrecognised top-level box type (e.g. "prft", common in real phone/camera
+// recordings) must not truncate an otherwise-complete MP4 - the carver must skip it and keep
+// walking, picking up genuine trailing media (here, a second fragment) rather than silently
+// dropping it while still reporting the (now too-short) candidate as Complete/High confidence.
+TEST(Carver, Mp4WithUnknownBoxTypeIncludesTrailingFragment) {
+  auto mp4 = makeMp4WithUnknownBoxAndTrailingFragment(8000, 5000);
+  std::vector<Placed> pl = {{0, mp4}};
+  auto disk = buildDisk(32768, pl);
+  MemorySource src(disk);
+  auto r = carve(src);
+  auto f = at(r, 0);
+  ASSERT_TRUE(f);
+  EXPECT_EQ(f->completeness, Completeness::Complete) << f->rationale;
+  EXPECT_EQ(f->confidence, Confidence::High);
+  EXPECT_EQ(f->size, mp4.size());                 // must include the trailing fragment, not stop before "prft"
+  Bytes got;
+  readFinding(src, *f, got);
+  EXPECT_EQ(got, mp4);
+}
+// The loosened box-type check (any printable-ASCII fourcc, not a fixed whitelist) must still stop
+// at genuine non-box binary garbage rather than trying to "walk" through it.
+TEST(Carver, Mp4StopsAtNonBoxGarbageAfterValidBoxes) {
+  auto mp4 = makeMp4(4000);
+  std::vector<Placed> pl = {{0, mp4}};
+  auto disk = buildDisk(16384, pl);
+  // overwrite everything after the valid mp4 with non-ASCII-fourcc binary noise
+  auto noise = entropyNoFF(disk.size() - mp4.size(), 55);
+  std::copy(noise.begin(), noise.end(), disk.begin() + std::ptrdiff_t(mp4.size()));
+  MemorySource src(disk);
+  auto r = carve(src);
+  auto f = at(r, 0);
+  ASSERT_TRUE(f);
+  EXPECT_EQ(f->completeness, Completeness::Complete);
+  EXPECT_EQ(f->size, mp4.size());                 // stops exactly at the real end, doesn't wander into noise
+}
 TEST(Carver, PngWithCorruptedChunkIsPartial) {
   auto png = makePng(16, 16, 3000);
   png[8 + 8 + 13 + 4 + 8 + 100] ^= 0xFF;     // flip a byte inside IDAT data => CRC mismatch
