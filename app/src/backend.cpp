@@ -52,6 +52,7 @@ void Backend::loadSettings() {
   blockKiB_ = std::clamp(s.value("blockKiB", 1024).toInt(), 4, 65536);
   maxConsec_ = std::clamp(s.value("maxConsecutive", 0).toInt(), 0, 100000);
   healthyFirst_ = s.value("healthyFirst", true).toBool();
+  sidebarCollapsed_ = s.value("sidebarCollapsed", false).toBool();
 }
 void Backend::saveSettings() const {
   QSettings s = makeSettings();
@@ -61,11 +62,13 @@ void Backend::saveSettings() const {
   s.setValue("blockKiB", blockKiB_);
   s.setValue("maxConsecutive", maxConsec_);
   s.setValue("healthyFirst", healthyFirst_);
+  s.setValue("sidebarCollapsed", sidebarCollapsed_);
 }
 void Backend::setTheme(const QString& t) {
   auto v = t == "light" ? QStringLiteral("light") : QStringLiteral("dark");
   if (v != theme_) { theme_ = v; saveSettings(); emit settingsChanged(); }
 }
+void Backend::setSidebarCollapsed(bool v) { if (v != sidebarCollapsed_) { sidebarCollapsed_ = v; saveSettings(); emit settingsChanged(); } }
 void Backend::setAlignment(int v) { v = std::clamp(v, 1, 1 << 20); if (v != alignment_) { alignment_ = v; saveSettings(); emit settingsChanged(); } }
 void Backend::setRetries(int v) { v = std::clamp(v, 0, 10); if (v != retries_) { retries_ = v; saveSettings(); emit settingsChanged(); } }
 void Backend::setHealthyFirst(bool v) { if (v != healthyFirst_) { healthyFirst_ = v; saveSettings(); emit settingsChanged(); } }

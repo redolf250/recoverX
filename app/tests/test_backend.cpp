@@ -240,11 +240,15 @@ class BackendTests : public QObject {
       b.setTheme("light");
       b.setHealthyFirst(false);
       b.setRetries(4);
+      QVERIFY(!b.sidebarCollapsed());               // default: expanded
+      b.setSidebarCollapsed(true);
+      QVERIFY(b.sidebarCollapsed());
     }
     Backend again;
     QCOMPARE(again.theme(), QString("light"));
     QCOMPARE(again.retries(), 4);
     QVERIFY(!again.healthyFirst());
+    QVERIFY(again.sidebarCollapsed());               // persists across restart, like the other settings
     again.setTheme("neon");
     QCOMPARE(again.theme(), QString("dark"));          // invalid values fall back safely
     QFile::remove(tmp_.filePath("settings.ini"));        // do not leak these values into later tests (alignment=1 makes scans byte-granular)

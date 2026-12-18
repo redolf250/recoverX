@@ -97,10 +97,13 @@ ApplicationWindow {
         anchors.fill: parent
         spacing: 0
 
-        // ---------------- sidebar ----------------
+        // ---------------- sidebar (collapsible) ----------------
         Rectangle {
+            id: sidebar
             Layout.fillHeight: true
-            Layout.preferredWidth: 236
+            Layout.preferredWidth: backend.sidebarCollapsed ? 64 : 236
+            Behavior on Layout.preferredWidth { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
+            clip: true
             color: Theme.sidebar
             border.color: Theme.border
             border.width: 1
@@ -115,6 +118,7 @@ ApplicationWindow {
                     Layout.topMargin: 6
                     spacing: 10
                     Rectangle {
+                        visible: !backend.sidebarCollapsed
                         width: 34; height: 34; radius: 9
                         gradient: Gradient {
                             GradientStop { position: 0; color: Theme.accent }
@@ -123,9 +127,19 @@ ApplicationWindow {
                         Text { anchors.centerIn: parent; text: "R"; color: "white"; font.pixelSize: 19; font.weight: Font.Bold; font.family: Theme.font }
                     }
                     ColumnLayout {
+                        visible: !backend.sidebarCollapsed
                         spacing: 0
                         Text { text: "RecoverX"; color: Theme.text; font.pixelSize: 17; font.weight: Font.Bold; font.family: Theme.font }
                         Text { text: qsTr("Recovery & forensics"); color: Theme.textFaint; font.pixelSize: 11; font.family: Theme.font }
+                    }
+                    Item { Layout.fillWidth: true; visible: !backend.sidebarCollapsed }
+                    SecondaryButton {
+                        text: backend.sidebarCollapsed ? "›" : "‹"
+                        implicitWidth: 26; implicitHeight: 26
+                        leftPadding: 0; rightPadding: 0
+                        font.pixelSize: 15
+                        Accessible.name: backend.sidebarCollapsed ? qsTr("Expand sidebar") : qsTr("Collapse sidebar")
+                        onClicked: backend.sidebarCollapsed = !backend.sidebarCollapsed
                     }
                 }
 
@@ -135,6 +149,7 @@ ApplicationWindow {
                         text: modelData.name
                         glyph: modelData.glyph
                         current: root.page === index
+                        collapsed: backend.sidebarCollapsed
                         onClicked: root.go(index)
                     }
                 }
@@ -142,6 +157,7 @@ ApplicationWindow {
                 Item { Layout.fillHeight: true }
 
                 Card {
+                    visible: !backend.sidebarCollapsed
                     Layout.fillWidth: true
                     padding: 12
                     raised: true
@@ -172,7 +188,15 @@ ApplicationWindow {
                         wrapMode: Text.WordWrap; Layout.fillWidth: true
                     }
                 }
+                Chip {
+                    visible: backend.sidebarCollapsed
+                    Layout.alignment: Qt.AlignHCenter
+                    text: backend.mode === "forensic" ? qsTr("For") : qsTr("Rec")
+                    tone: backend.mode === "forensic" ? "warn" : "accent"
+                    Accessible.name: backend.mode === "forensic" ? qsTr("Forensic mode active") : qsTr("Recovery mode active")
+                }
                 Text {
+                    visible: !backend.sidebarCollapsed
                     text: "v" + backend.engineVersion + "  ·  " + backend.signaturePack
                     color: Theme.textFaint; font.pixelSize: 11; font.family: Theme.font
                     Layout.topMargin: 6

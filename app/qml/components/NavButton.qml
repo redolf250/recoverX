@@ -7,12 +7,20 @@ Button {
     id: nav
     property bool current: false
     property string glyph: ""
+    property bool collapsed: false
     implicitHeight: 40
-    Layout.fillWidth: true
+    implicitWidth: collapsed ? 40 : -1
+    Layout.fillWidth: !collapsed
+    Layout.alignment: collapsed ? Qt.AlignHCenter : 0
     font.family: Theme.font
     font.pixelSize: 14
     Accessible.name: text
     focusPolicy: Qt.StrongFocus
+    hoverEnabled: true
+
+    ToolTip.visible: collapsed && hovered
+    ToolTip.delay: 400
+    ToolTip.text: text
 
     contentItem: RowLayout {
         spacing: 12
@@ -22,9 +30,11 @@ Button {
             font.pixelSize: 16
             font.family: Theme.font
             Layout.preferredWidth: 20
+            Layout.alignment: Qt.AlignVCenter
             horizontalAlignment: Text.AlignHCenter
         }
         Text {
+            visible: !nav.collapsed
             text: nav.text
             color: nav.current ? Theme.text : Theme.textDim
             font.family: nav.font.family

@@ -34,6 +34,7 @@ class Backend : public QObject {
   Q_PROPERTY(int selectedCount READ selectedCount NOTIFY selectionChanged)
   Q_PROPERTY(QString selectedBytesText READ selectedBytesText NOTIFY selectionChanged)
   Q_PROPERTY(QString theme READ theme WRITE setTheme NOTIFY settingsChanged)
+  Q_PROPERTY(bool sidebarCollapsed READ sidebarCollapsed WRITE setSidebarCollapsed NOTIFY settingsChanged)
   Q_PROPERTY(int alignment READ alignment WRITE setAlignment NOTIFY settingsChanged)
   Q_PROPERTY(int retries READ retries WRITE setRetries NOTIFY settingsChanged)
   Q_PROPERTY(bool healthyFirst READ healthyFirst WRITE setHealthyFirst NOTIFY settingsChanged)
@@ -95,6 +96,8 @@ class Backend : public QObject {
   QString selectedBytesText() const { return humanSize(findings_.selectedBytes()); }
   QString theme() const { return theme_; }
   void setTheme(const QString& t);
+  bool sidebarCollapsed() const { return sidebarCollapsed_; }
+  void setSidebarCollapsed(bool v);
   int alignment() const { return alignment_; }
   void setAlignment(int v);
   int retries() const { return retries_; }
@@ -231,6 +234,7 @@ class Backend : public QObject {
   qint64 lastProgressMs_ = 0;
   // settings
   QString theme_ = QStringLiteral("dark");
+  bool sidebarCollapsed_ = false;
   int alignment_ = 512, retries_ = 2, blockKiB_ = 1024, maxConsec_ = 0;
   bool healthyFirst_ = true;
   // acquisition state
