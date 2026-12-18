@@ -5,7 +5,8 @@ and `docs/`.
 
 Latest release (binaries + changelog): https://github.com/redolf250/recoverX/releases/latest
 
-Contributing, including the build-and-release process for maintainers: see `CONTRIBUTING.md`.
+Anyone is welcome to contribute - bug reports, fixes, and new features alike. See
+`CONTRIBUTING.md` for how to build, test, and (for maintainers) release.
 Licensed under the [MIT License](LICENSE); third-party dependency licenses (Qt, SQLite, OpenSSL)
 are listed in `THIRD_PARTY_NOTICES.md`.
 
