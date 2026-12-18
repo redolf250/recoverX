@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Window
 import RecoverX
 import QtQuick.Controls.Basic
 import QtQuick.Dialogs
@@ -10,6 +11,8 @@ ApplicationWindow {
     height: 860
     minimumWidth: 1100
     minimumHeight: 680
+    x: Screen.width > 0 ? (Screen.width - width) / 2 : x
+    y: Screen.height > 0 ? (Screen.height - height) / 2 : y
     visible: true
     title: "RecoverX — " + (backend.hasSource ? backend.sourceName : qsTr("no source"))
     color: Theme.bg
