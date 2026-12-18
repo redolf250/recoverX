@@ -5,6 +5,11 @@ All notable changes to RecoverX are recorded here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once a 1.0 ships. The version string is generated from
 the single `project()` call in the top-level `CMakeLists.txt` (`core/include/recoverx/version.hpp.in`).
 
+## [0.8.4] - 2026-12-18
+### Added
+- A proper app icon (blue gradient "R" badge matching the in-app logo) for the title bar, taskbar
+  and Explorer, instead of the default Qt icon.
+
 ## [0.8.3] - 2026-12-18
 ### Fixed
 - Main window opened pinned to the screen's top-left corner (no `x`/`y` had ever been set, so Qt
