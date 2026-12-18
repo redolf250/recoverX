@@ -5,6 +5,12 @@ All notable changes to RecoverX are recorded here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once a 1.0 ships. The version string is generated from
 the single `project()` call in the top-level `CMakeLists.txt` (`core/include/recoverx/version.hpp.in`).
 
+## [0.8.2] - 2026-12-18
+### Added
+- Collapsible sidebar: a chevron toggle collapses the navigation sidebar to an icon-only 64px
+  strip (hover tooltips carry the full page names), giving more width to the main content area.
+  The state persists across restarts like the other settings.
+
 ## [0.8.1] - 2026-12-16
 ### Fixed
 - MP4 carving silently truncated files at any top-level box type outside a fixed whitelist
