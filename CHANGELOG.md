@@ -5,6 +5,11 @@ All notable changes to RecoverX are recorded here. Format loosely follows
 [Semantic Versioning](https://semver.org/) once a 1.0 ships. The version string is generated from
 the single `project()` call in the top-level `CMakeLists.txt` (`core/include/recoverx/version.hpp.in`).
 
+## [0.8.3] - 2026-12-18
+### Fixed
+- Main window opened pinned to the screen's top-left corner (no `x`/`y` had ever been set, so Qt
+  defaulted to the origin). It is now centered on the primary screen at launch.
+
 ## [0.8.2] - 2026-12-18
 ### Added
 - Collapsible sidebar: a chevron toggle collapses the navigation sidebar to an icon-only 64px
