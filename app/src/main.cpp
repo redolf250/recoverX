@@ -2,6 +2,7 @@
 #include <QCommandLineParser>
 #include <QDir>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickStyle>
@@ -13,6 +14,10 @@ int main(int argc, char** argv) {
   QGuiApplication app(argc, argv);
   QGuiApplication::setApplicationName("RecoverX");
   QGuiApplication::setOrganizationName("RecoverX");
+  // Set from C++ (not a QML `icon:` binding on ApplicationWindow): qmlcachegen's AOT compiler
+  // rejects that assignment even though inherited Window properties resolve fine at JIT runtime.
+  // This propagates to every top-level window's native icon (title bar, taskbar) regardless.
+  app.setWindowIcon(QIcon(QStringLiteral(":/qt/qml/RecoverX/assets/recoverx.png")));
   QQuickStyle::setStyle("Basic");  // fully styled in QML (consistent design system, light/dark)
 
   QCommandLineParser cli;

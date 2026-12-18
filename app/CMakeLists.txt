@@ -13,6 +13,13 @@ qt_standard_project_setup(REQUIRES 6.5)
 
 set(RX_APP_SOURCES src/main.cpp src/backend.cpp src/backend.h src/models.cpp src/models.h)
 
+# Embeds the app icon into the .exe itself (taskbar, Alt-Tab, Explorer); the title-bar icon is set
+# separately at runtime from the same artwork via ApplicationWindow's `icon.source` in Main.qml.
+if(WIN32)
+  enable_language(RC)
+  list(APPEND RX_APP_SOURCES assets/recoverx.rc)
+endif()
+
 qt_add_executable(recoverx_app WIN32 ${RX_APP_SOURCES})
 set_target_properties(recoverx_app PROPERTIES OUTPUT_NAME RecoverX)
 
@@ -28,6 +35,8 @@ qt_add_qml_module(recoverx_app
     qml/components/InfoRow.qml qml/components/ProgressPanel.qml qml/components/WarningBox.qml
     qml/pages/OverviewPage.qml qml/pages/DevicesPage.qml qml/pages/NewRecoveryPage.qml
     qml/pages/AcquisitionPage.qml qml/pages/ResultsPage.qml qml/pages/HexPage.qml qml/pages/InvestigationsPage.qml qml/pages/ReportsPage.qml qml/pages/SettingsPage.qml
+  RESOURCES
+    assets/recoverx.png
 )
 target_link_libraries(recoverx_app PRIVATE recoverx_core Qt6::Core Qt6::Gui Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Concurrent)
 target_include_directories(recoverx_app PRIVATE src)
