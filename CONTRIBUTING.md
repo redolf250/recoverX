@@ -1,7 +1,8 @@
 # Contributing to RecoverX
 
 Anyone is welcome to contribute - bug reports, documentation, tests, and code alike. Open an
-issue or pull request; no prior sign-off needed.
+issue or pull request; no prior sign-off needed. Participation is governed by our
+[Code of Conduct](CODE_OF_CONDUCT.md).
 
 ## Building
 
