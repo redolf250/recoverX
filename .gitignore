@@ -4,3 +4,4 @@ build-*/
 *.map
 .vs/
 CMakeUserPresets.json
+build_clean/
