@@ -104,7 +104,8 @@ if(RX_BUILD_TESTS)
   set_tests_properties(ui_make_demo PROPERTIES FIXTURES_SETUP rx_demo)
   set(_pages "overview:--page 0" "devices:--page 1" "wizard_source:--page 2 --step 0" "wizard_methods:--page 2 --step 1"
              "wizard_start:--page 2 --step 2" "acquisition:--page 3" "results:--page 4 --scan --select-all"
-             "results_light:--page 4 --scan --light" "hex:--page 5" "investigations:--page 6 --scan" "reports:--page 7 --scan" "settings:--page 8")
+             "results_light:--page 4 --scan --light" "hex:--page 5" "investigations:--page 6 --scan" "reports:--page 7 --scan" "settings:--page 8"
+             "sidebar_collapsed:--page 0 --collapse-sidebar")
   foreach(_p IN LISTS _pages)
     string(REGEX REPLACE ":.*" "" _name "${_p}")
     string(REGEX REPLACE "^[^:]*:" "" _args "${_p}")

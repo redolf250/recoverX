@@ -24,7 +24,8 @@ int main(int argc, char** argv) {
   QCommandLineOption light("light", "Use the light theme for this run.");
   QCommandLineOption selectAll("select-all", "Select all results (screenshot helper).");
   QCommandLineOption stepOpt("step", "Wizard step to show (screenshot helper).", "n", "0");
-  cli.addOptions({shot, page, image, scan, light, selectAll, stepOpt});
+  QCommandLineOption collapseSidebar("collapse-sidebar", "Start with the sidebar collapsed (screenshot helper).");
+  cli.addOptions({shot, page, image, scan, light, selectAll, stepOpt, collapseSidebar});
   cli.process(app);
 
   // Screenshot / verification runs must never touch the user's real settings or session history.
@@ -35,6 +36,7 @@ int main(int argc, char** argv) {
   }
   Backend backend;
   if (cli.isSet(light)) backend.setTheme("light");
+  if (cli.isSet(collapseSidebar)) backend.setSidebarCollapsed(true);
   QQmlApplicationEngine engine;
   engine.rootContext()->setContextProperty("backend", &backend);
   engine.rootContext()->setContextProperty("startPage", cli.value(page).toInt());
