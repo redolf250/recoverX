@@ -3,6 +3,12 @@
 Advanced digital forensics & data recovery platform (C++20 core, Qt 6/QML UI). See the SRS in the repo root
 and `docs/`.
 
+Latest release (binaries + changelog): https://github.com/redolf250/recoverX/releases/latest
+
+Contributing, including the build-and-release process for maintainers: see `CONTRIBUTING.md`.
+Licensed under the [MIT License](LICENSE); third-party dependency licenses (Qt, SQLite, OpenSSL)
+are listed in `THIRD_PARTY_NOTICES.md`.
+
 ## Build (Windows / MSYS2 UCRT64)
 ```
 cmake -S . -B build -G Ninja -DRX_BUILD_GUI=OFF

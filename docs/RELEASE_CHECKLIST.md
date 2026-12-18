@@ -99,11 +99,10 @@ exits with 0:
   isolated prefix and runs the installed binaries standalone on every test run specifically so none
   of these can silently regress again.
 
-## Outstanding decision for the project owner
-No `LICENSE` file exists for RecoverX's own source code. This is not a gap this build can close on
-its own - it is a decision for whoever owns the project (open-source license choice, or a
-proprietary/commercial license, changes what downstream users may legally do with it). Packaging
-proceeds without a license page in the installer rather than guessing one.
+## Resolved: project license
+RecoverX's own source is MIT-licensed as of 2026-12-18 (project owner's decision); see `LICENSE`.
+Third-party dependency licenses (Qt LGPLv3, SQLite public domain, OpenSSL Apache 2.0) remain
+documented separately in `THIRD_PARTY_NOTICES.md`.
 
 ## Summary
 9 of 10 criteria are fully met with test evidence. Criterion 1 carries one named P0 waiver
